@@ -1,6 +1,6 @@
 # Changelog / История изменений
 
-## Unreleased / Не выпущено
+## 1.3.0-beta.3 — 2026-12-08 (pre-release)
 
 **English**
 - Android notifications show repeated Moodle subjects only once.
