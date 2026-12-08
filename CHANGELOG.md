@@ -1,5 +1,25 @@
 # Changelog / История изменений
 
+## 1.3.0-beta.2 — 2026-12-08 (pre-release)
+
+**English**
+- Includes the Android next-class widget, deadline reminders, and course grade alerts from the beta.1 test build.
+- Fixes Android personal-file uploads and uses Android’s file picker for file inputs on portal pages. Failed uploads show which file failed and let you select it again.
+
+**Русский**
+- Включены виджет следующей пары на Android, напоминания о дедлайнах и уведомления об изменениях итоговых оценок из тестовой сборки beta.1.
+- Исправлена загрузка личных файлов на Android. Для выбора файлов на страницах портала используется системное окно. Если загрузка не удалась, приложение показывает имя файла и позволяет выбрать его снова.
+
+## 1.3.0-beta.1 — 2026-11-23 (pre-release)
+
+**English**
+- **Android widget.** Add **ULSU timetable** from the home-screen widget picker. Open Schedule online once to load your timetable. The widget shows your next class offline and opens Schedule when tapped.
+- **Alerts.** Enable deadline reminders or course grade alerts in Settings. Reminders cover the final 24 hours before a deadline. Grade alerts report a change after saving the first set of course grades.
+
+**Русский**
+- **Виджет Android.** Добавьте **Расписание УлГУ** на главный экран и один раз откройте раздел «Расписание» с подключением к интернету. Виджет показывает следующую пару без сети. Нажатие открывает расписание.
+- **Уведомления.** В настройках можно включить напоминания в течение 24 часов до дедлайна и уведомления об изменениях итоговых оценок по курсам.
+
 ## 1.2.12 — 2026-11-21
 
 - Updated the author credits in the app, website, and documentation.
