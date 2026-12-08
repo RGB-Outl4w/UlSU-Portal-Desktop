@@ -224,15 +224,23 @@ public class PortalCheck {
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, t(ctx, "Уведомления и сообщения портала", "Portal notifications and messages"), NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = new Intent(ctx, MainActivity.class).putExtra("view", view).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        String shortBody = body.length() > 200 ? body.substring(0, 200) : body;
-        NotificationManagerCompat.from(ctx).notify(id, new NotificationCompat.Builder(ctx, CHANNEL)
+        String shortBody = notificationBody(title, body);
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_bell)
             .setContentTitle(title)
-            .setContentText(shortBody)
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(shortBody))
             .setContentIntent(tap)
-            .setAutoCancel(true)
-            .build());
+            .setAutoCancel(true);
+        if (!shortBody.isEmpty()) {
+            notification.setContentText(shortBody)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(shortBody));
+        }
+        NotificationManagerCompat.from(ctx).notify(id, notification.build());
+    }
+
+    static String notificationBody(String title, String body) {
+        String normalizedBody = body.replaceAll("[\\s\\p{Zs}]+", " ").trim();
+        if (normalizedBody.isEmpty() || normalizedBody.equals(title.replaceAll("[\\s\\p{Zs}]+", " ").trim())) return "";
+        return body.length() > 200 ? body.substring(0, 200) : body;
     }
 
     // UI language from app.js prefs (mirrored by UlPrefs); Russian unless English was picked or the phone is English.

@@ -12,8 +12,8 @@ The current baseline is 1.2.12. Keep feature work under **Unreleased** until its
 | Release | Scope | Dependencies and acceptance |
 |---|---|---|
 | **1.3.0 · Group B** | Deadline reminders, course grade alerts, and the Android home-screen widget. | Reminders and grade alerts use the existing portal loaders and notification mechanisms. The widget uses the saved timetable. Test launcher refresh, offline behavior, and signed-in portal reads. |
-| **1.3.1 · AI Study Assistant** | Proposed first release of contextual prompt generation on Windows, macOS, and Android. Include selection by section, topic or individual material, manual selection, all supported text formats, cancellation, warnings, preview, copy, and TXT export. | Reuse the current course model, session, reader, and save flows. The assistant has no functional dependency on Group B. Verify signed-in extraction and completion tracking on the portal before release. Verify both macOS architectures, Windows, and Android clipboard, export, Back, and background behavior. |
-| **Subsequent v1.3.x patches** | Address compatibility and accessibility findings from the first cross-platform release. Consider richer document coverage after real course samples establish a need. | Prioritize portal format regressions and cases that affect multiple students. |
+| **1.3.0 · AI Study Assistant** | Introduce contextual prompt generation on Windows, macOS, and Android. Include selection by section, topic or individual material, manual selection, supported text formats, cancellation, warnings, preview, copy, and TXT export. | Reuse the current course model, session, reader, and save flows. Test the assistant alongside Group B in a 1.3.0 prerelease. Verify signed-in extraction and effects on completion tracking before stable, along with Windows and both macOS packages and Android clipboard, export, Back, and background behavior. |
+| **Subsequent 1.3.x patches** | Address compatibility and accessibility findings from 1.3.0. Consider richer document coverage after real course samples establish a need. | Prioritize portal format regressions and cases that affect multiple students. |
 
 The Chromium extension runs one content script inside Moodle and combines topic grouping, authenticated fetches, text extraction and a shadow-DOM prompt editor. It uses PDF.js and a small ZIP/XML reader. Its topic-number grouping, format coverage and six prompt workflows informed the native implementation. The archive supplies third-party PDF notices and has no license for the extension's own source. The app implements the behavior independently and bundles licensed PDF.js and zip.js from npm.
 
@@ -330,7 +330,7 @@ Windows is unchanged (local smoke run). Still needs a real Mac: ⌘ shortcuts, E
 
 ## 1.2.7 round (2026-11-08)
 
-- **Next milestone, 1.3.0 (Group B):** deadline reminders, course grade alerts, and the Android home-screen widget.
+- **Group B commitment for 1.3.0:** deadline reminders, course grade alerts, and the Android home-screen widget. The 1.3.0 release plan above also includes the AI Study Assistant.
 
 > [!NOTE]
 > **Deferred items**
