@@ -1,5 +1,5 @@
 // Run with node build-study-vendor.js followed by npx electron study.test.js.
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, nativeTheme } = require('electron');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -25,6 +25,7 @@ function samplePdf(content) {
 }
 
 app.whenReady().then(async () => {
+  nativeTheme.themeSource = 'dark';
   const win = new BrowserWindow({ show: false, width: 390, height: 820, useContentSize: true });
   win.webContents.on('console-message', (event) => {
     if (event.level === 'error') console.error(event.message);
@@ -229,13 +230,14 @@ app.whenReady().then(async () => {
         document.head.append(script);
       });
       await new Promise((resolve) => setTimeout(resolve, 100));
-      const list = contentTab({ sections: [{ id: 'section-1', name: 'Databases', summary: '<p>Цель</p>', activities: [
+      ui.course.tab = 'content';
+      const course = views.course.render({ sections: [{ id: 'section-1', name: 'Databases', summary: '<p>Цель</p>', activities: [
         { name: '1.1 Data', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=1' },
         { name: 'Topic 1.1 Notes', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=2' },
         { name: 'Other', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=3' },
       ] }] });
-      document.querySelector('#content').replaceChildren(list);
-      const opener = list.querySelector('.study-section-action button');
+      document.querySelector('#content').replaceChildren(...course);
+      const opener = document.querySelector('.study-section-action button');
       opener.focus();
       const beforeFocus = document.activeElement === opener;
       opener.click();
@@ -269,6 +271,49 @@ app.whenReady().then(async () => {
     assert.ok(ui.calls.some((call) => call.open === 'https://chatgpt.com/'));
     assert.equal(ui.closed, true, JSON.stringify({ open: ui.open, retained: ui.retained, dialogs: ui.dialogs }));
     assert.equal(ui.restored, true, JSON.stringify({ beforeFocus: ui.beforeFocus, focused: ui.focused }));
+
+    const measureDialog = async () => {
+      const openers = [
+        document.querySelector('.study-section-action button'),
+        [...document.querySelectorAll('.hero-actions button')].find((button) => button.textContent === 'AI Study Assistant'),
+      ];
+      const gaps = openers.map((button) => {
+        const label = [...button.childNodes].find((node) => node.textContent === 'AI Study Assistant');
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getBoundingClientRect().left - button.querySelector('svg').getBoundingClientRect().right;
+      });
+      openers[0].click();
+      const dialog = document.querySelector('#study');
+      const style = getComputedStyle(dialog);
+      const background = style.backgroundColor;
+      const opacity = style.opacity;
+      const template = dialog.querySelector('select[aria-label="Task template"]');
+      const custom = dialog.querySelector('textarea:not([readonly])');
+      const initiallyHidden = custom.getBoundingClientRect().height === 0;
+      template.selectedIndex = template.options.length - 1;
+      template.dispatchEvent(new Event('change'));
+      const height = custom.getBoundingClientRect().height;
+      const fits = dialog.getBoundingClientRect().width <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      return { viewport: innerWidth, gaps, background, opacity, initiallyHidden, height, fits };
+    };
+    const layouts = [];
+    for (const [width, height] of [[390, 650], [1244, 820]]) {
+      win.setContentSize(width, height);
+      layouts.push(await win.webContents.executeJavaScript('(' + measureDialog.toString() + ')()'));
+    }
+    assert.deepEqual(layouts.map(({ viewport }) => viewport), [390, 1244]);
+    for (const layout of layouts) {
+      assert.match(layout.background, /^rgb\(/, 'dialog surface should be opaque');
+      assert.equal(layout.opacity, '1', 'opening the dialog should keep it opaque');
+      assert.ok(layout.gaps.every((gap) => Math.round(gap) >= 6), JSON.stringify(layout));
+      assert.equal(layout.initiallyHidden, true);
+      assert.ok(layout.height >= 100, JSON.stringify(layout));
+      assert.equal(layout.fits, true);
+    }
     console.log('Study Assistant tests passed');
     app.exit(0);
   } catch (e) {
