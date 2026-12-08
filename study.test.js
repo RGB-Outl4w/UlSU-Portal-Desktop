@@ -56,6 +56,15 @@ app.whenReady().then(async () => {
         },
         signal: new AbortController().signal, budget: 5000,
       });
+      const sessionReads = [];
+      const sessionResults = await Study.collect([page, resource, { ...page, url: '/mod/page/view.php?id=3' }, selected[0], page], {
+        read: async (url) => {
+          sessionReads.push(url);
+          if (url.includes('resource')) throw new Error('STUDY_EXPIRED');
+          return { url, type: 'text/html', bytes: new TextEncoder().encode(markup) };
+        },
+        budget: 5000,
+      });
       const abort = new AbortController();
       const cancelled = await Study.collect([page, resource], {
         read: async () => { abort.abort(); return { type: 'text/html', bytes: new TextEncoder().encode(markup) }; },
@@ -115,6 +124,8 @@ app.whenReady().then(async () => {
         ]).map((group) => group.items.map((item) => item.name)),
         markup: Study.htmlText(markup, 'page'),
         failures: failures.map((x) => x.status),
+        sessionResults: sessionResults.map((x) => x.status),
+        sessionReads,
         cancelled: cancelled.map((x) => x.status),
         book: Study.htmlText('<main><div class="book_chapter"><h2>Глава 1</h2></div><div class="book_chapter"><p>Глава 2</p></div></main>', 'book'),
         duplicates: duplicates.map((x) => x.status),
@@ -148,6 +159,11 @@ app.whenReady().then(async () => {
     ]);
     assert.equal(result.markup, 'Привет & мир\n\nссылка');
     assert.deepEqual(result.failures, ['ok', 'restricted', 'missing']);
+    assert.deepEqual(result.sessionResults, ['ok', 'expired', 'expired', 'ok', 'ok']);
+    assert.deepEqual(result.sessionReads, [
+      'https://portal.ulsu.ru/mod/page/view.php?id=1',
+      'https://portal.ulsu.ru/mod/resource/view.php?id=2',
+    ]);
     assert.deepEqual(result.cancelled, ['cancelled', 'cancelled']);
     assert.equal(result.book, 'Глава 1\n\nГлава 2');
     assert.deepEqual(result.duplicates, ['ok', 'budget', 'budget']);

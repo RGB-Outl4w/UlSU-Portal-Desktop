@@ -257,6 +257,11 @@ const Study = (() => {
     const previous = new Map(cache);
     cache.clear();
     let total = 0;
+    let sessionExpired = false;
+    const readMaterial = (url, signal) => {
+      if (sessionExpired) fail('EXPIRED');
+      return read(url, signal);
+    };
     // One in flight keeps memory bounded on mobile and preserves the visible course order.
     for (const [index, item] of items.entries()) {
       const key = StudySource.url(item.url);
@@ -265,7 +270,7 @@ const Study = (() => {
         check(signal);
         progress(index, 'reading');
         if (item.restricted) fail('RESTRICTED');
-        result = (key && (cache.get(key) || previous.get(key))) || await extract(item, read, signal, translate);
+        result = (key && (cache.get(key) || previous.get(key))) || await extract(item, readMaterial, signal, translate);
         check(signal);
         if (result.text) {
           if (result.text.length > maxItemText) fail('LIMIT');
@@ -277,6 +282,7 @@ const Study = (() => {
       } catch (error) {
         const status = signal?.aborted ? 'cancelled' : error?.name === 'PasswordException' ? 'unsupported' :
           /STUDY_(RESTRICTED|MISSING|EXPIRED|OFFLINE|LIMIT|BUDGET|UNSUPPORTED|INVALID|BOOK|PARSER)\b/.exec(error?.message || '')?.[1].toLowerCase() || 'invalid';
+        if (status === 'expired') sessionExpired = true;
         result = { status };
       }
       results.push({ ...result, name: item.name });
