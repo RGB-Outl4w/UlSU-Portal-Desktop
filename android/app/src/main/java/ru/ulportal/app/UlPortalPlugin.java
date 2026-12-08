@@ -24,6 +24,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -69,6 +70,7 @@ public class UlPortalPlugin extends Plugin {
     // reached app.js under an open overlay, which minimized the app with the page still on screen.
     private final List<Runnable> overlayBacks = new ArrayList<>();
     private final List<Runnable> pageCloses = new ArrayList<>(); // portal pages (not sign-in), for handleOnStart
+    private boolean choosingPortalFile;
     private long stoppedAt;
 
     @Override
@@ -204,7 +206,21 @@ public class UlPortalPlugin extends Plugin {
             cover.addView(logo, new FrameLayout.LayoutParams((int) (64 * dp), (int) (64 * dp), Gravity.CENTER));
             cover.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             cover.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (3 * dp), Gravity.TOP));
+            boolean[] done = { false }, closing = { false };
             web.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                    if (closing[0] || choosingPortalFile) return false;
+                    choosingPortalFile = true;
+                    // Reuse Capacitor's registered Android picker for the separate portal WebView.
+                    boolean handled = getBridge().getWebView().getWebChromeClient().onShowFileChooser(view, files -> {
+                        choosingPortalFile = false;
+                        if (!closing[0]) callback.onReceiveValue(files);
+                    }, params);
+                    if (!handled) choosingPortalFile = false;
+                    return handled;
+                }
+
                 @Override
                 public void onProgressChanged(WebView view, int progress) {
                     bar.animate().cancel();
@@ -221,7 +237,6 @@ public class UlPortalPlugin extends Plugin {
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
-            boolean[] done = { false }, closing = { false };
             Runnable[] close = { null };
             // Sign-in: back steps back through the sign-in pages (password -> MAX code), then cancels.
             // A portal page: one back closes it and returns to the app screen it was opened from.
@@ -570,7 +585,7 @@ public class UlPortalPlugin extends Plugin {
 
     @Override
     protected void handleOnStart() {
-        if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 5 * 60_000) {
+        if (!choosingPortalFile && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 5 * 60_000) {
             for (Runnable c : new ArrayList<>(pageCloses)) c.run();
         }
     }
