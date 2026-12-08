@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.text.format.DateFormat;
+import android.view.View;
 import android.util.AtomicFile;
 import android.widget.RemoteViews;
 import java.io.File;
@@ -122,6 +123,7 @@ public class ScheduleWidget extends AppWidgetProvider {
         }
         Lesson next = nextLesson(lessons, now, expiresAt);
         String subject, detail;
+        String place = "";
         if (next == null) {
             subject = strings.getString(expiresAt > now ? R.string.widget_no_classes : R.string.widget_open_schedule);
             detail = strings.getString(expiresAt > now ? R.string.widget_open_schedule : R.string.widget_load_schedule);
@@ -129,7 +131,7 @@ public class ScheduleWidget extends AppWidgetProvider {
             subject = next.subject();
             String pattern = DateFormat.getBestDateTimePattern(locale, DateFormat.is24HourFormat(ctx) ? "EEEddMMHHmm" : "EEEddMMhmm");
             detail = new SimpleDateFormat(pattern, locale).format(new Date(next.start()));
-            if (!next.place().isEmpty()) detail += " · " + next.place();
+            place = next.place();
         }
         Intent open = new Intent(ctx, MainActivity.class).putExtra("view", "schedule").addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent tap = PendingIntent.getActivity(ctx, 300, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -137,6 +139,8 @@ public class ScheduleWidget extends AppWidgetProvider {
         card.setTextViewText(R.id.widget_label, strings.getString(R.string.widget_next_class));
         card.setTextViewText(R.id.widget_subject, subject);
         card.setTextViewText(R.id.widget_detail, detail);
+        card.setTextViewText(R.id.widget_place, place);
+        card.setViewVisibility(R.id.widget_place, place.isEmpty() ? View.GONE : View.VISIBLE);
         card.setOnClickPendingIntent(android.R.id.background, tap);
         manager.updateAppWidget(ids, card);
         long nextUpdate = next == null ? expiresAt : next.start();

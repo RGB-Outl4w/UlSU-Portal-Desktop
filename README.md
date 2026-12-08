@@ -72,7 +72,11 @@ Not sure which Mac you have?  → **About This Mac** → **Chip**.
 - **macOS 12–14:** Control-click the app → **Open** → **Open**.
 - If macOS still refuses, run in Terminal: `xattr -dr com.apple.quarantine "/Applications/ULSU Portal Desktop.app"`
 
-**Android 10+:** download the `.apk` on the phone and open it. Android asks once to allow installing apps from your browser or file manager; allow it, then tap **Install**. The app isn't on Google Play yet, so Google Play Protect may call it unsafe or from an unknown developer. It flags apps installed from outside Google Play, especially ones that can install their own updates, as this app does from GitHub. Tap **More details** → **Install anyway**. The source is open, and every release is built from this repository by GitHub Actions. It asks for permission to show notifications. In the background it checks for new notifications and messages about every 15 minutes, which also keeps the portal session alive. Android may check less often to save battery.
+**Android 10+:** download the signed `.apk` from [GitHub Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases) and open it on your phone. Android may ask you to allow your browser or file manager to install apps. This is the normal per-source permission for installing an APK. [Android installation guide](https://developer.android.com/distribute/marketing-tools/alternative-distribution#user-opt-in)
+
+**Play Protect warnings.** ULSU Portal is distributed through GitHub. Play Protect may offer to scan an APK from outside Google Play when it hasn't seen it before. Let the scan finish. The in-app updater also asks Android to open its installer when you choose to install an update. If Play Protect reports the APK as harmful or blocks installation, stop and [report the exact warning](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/issues) with your Android version and the release number. [Google Play Protect help](https://support.google.com/googleplay/answer/2812853)
+
+The app asks for permission to show notifications. In the background it checks for new notifications and messages about every 15 minutes, which also keeps the portal session alive. Android may check less often to save battery.
 
 ### Run from source
 

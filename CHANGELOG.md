@@ -1,5 +1,17 @@
 # Changelog / История изменений
 
+## Unreleased / Не выпущено
+
+**English**
+- Android notifications show repeated Moodle subjects only once.
+- The Android timetable widget has a refreshed light and dark layout with separate time and room rows.
+- The download page and READMEs explain Android install permissions and how to handle Play Protect warnings.
+
+**Русский**
+- Уведомления Android больше не повторяют заголовок Moodle в тексте.
+- Виджет расписания Android получил обновлённое оформление для светлой и тёмной тем, отдельные строки времени и аудитории.
+- Страница загрузки и README объясняют разрешения на установку в Android и предупреждения Play Защиты.
+
 ## 1.3.0-beta.2 — 2026-12-08 (pre-release)
 
 **English**
