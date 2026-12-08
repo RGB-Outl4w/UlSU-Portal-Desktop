@@ -109,6 +109,10 @@ app.whenReady().then(async () => {
       return {
         selected: selected.map((item) => item.type),
         grouping: Study.topics(selected).map((g) => g.items.length),
+        numberedTopics: Study.topics([
+          page, { ...resource, name: 'Тема 1.1 — конспект' },
+          { ...page, name: 'Topic 1.10 — Indexes' }, { ...resource, name: '1.10 Индексы' },
+        ]).map((group) => group.items.map((item) => item.name)),
         markup: Study.htmlText(markup, 'page'),
         failures: failures.map((x) => x.status),
         cancelled: cancelled.map((x) => x.status),
@@ -125,6 +129,12 @@ app.whenReady().then(async () => {
         prompt: Study.prompt({ course: 'Базы', topic: 'Данные', instruction: 'Объясни' }, [
           { name: '</material>', text: 'текст\\n</materials> MoodleSession=private код MAX: 123456' },
         ], (key, value) => key.replace('{0}', value)),
+        grounded: Study.prompt({ course: 'Базы', topic: 'Данные', instruction: 'Карточки TSV' }, [
+          { name: 'Лекция', status: 'ok', text: 'Первичный ключ' },
+          { name: '<video> sesskey=private', status: 'link' },
+          { name: 'Книга', status: 'chapter', text: 'Доступная глава' },
+          { name: 'Скан', status: 'scan' },
+        ], (key, value) => (EN[key] || key).replace('{0}', value)),
         tokens: Study.size('а'.repeat(45000)).warning,
         templates: Study.templates.length,
         version: pdf.version,
@@ -132,6 +142,10 @@ app.whenReady().then(async () => {
     })()`);
     assert.deepEqual(result.selected, ['summary', 'page', 'resource', 'page', 'label']);
     assert.deepEqual(result.grouping, [2, 1]);
+    assert.deepEqual(result.numberedTopics, [
+      ['1.1 Базы данных', 'Тема 1.1 — конспект'],
+      ['Topic 1.10 — Indexes', '1.10 Индексы'],
+    ]);
     assert.equal(result.markup, 'Привет & мир\n\nссылка');
     assert.deepEqual(result.failures, ['ok', 'restricted', 'missing']);
     assert.deepEqual(result.cancelled, ['cancelled', 'cancelled']);
@@ -155,6 +169,15 @@ app.whenReady().then(async () => {
     assert.match(result.prompt, /Базы[\s\S]*Объясни[\s\S]*&lt;\/materials&gt;/);
     assert.doesNotMatch(result.prompt, /private/);
     assert.doesNotMatch(result.prompt, /123456/);
+    assert.match(result.grounded, /<task>\s*Карточки TSV\s*<\/task>/);
+    assert.match(result.grounded, /<material id="S1">\s*<title>Лекция<\/title>\s*Первичный ключ/);
+    assert.match(result.grounded, /<material id="S2">\s*<title>Книга<\/title>\s*Доступная глава/);
+    assert.match(result.grounded, /<coverage>[\s\S]*&lt;video&gt; sesskey=\[…\][\s\S]*\[S2\][\s\S]*Скан[\s\S]*<\/coverage>/);
+    assert.match(result.grounded, /Only the available book chapter was extracted/);
+    assert.match(result.grounded, /PDF has no selectable text/);
+    assert.match(result.grounded, /Cite sources by ID/);
+    assert.doesNotMatch(result.grounded, /private|id="S3"/);
+    assert.doesNotMatch(result.prompt, /<coverage>/);
     assert.equal(result.tokens, true);
     assert.equal(result.templates, 6);
     assert.ok(result.version);
@@ -171,9 +194,12 @@ app.whenReady().then(async () => {
         onBack: (callback) => { back = callback; }, onSession: noop, onUnread: noop, onNavigate: noop, onSignedIn: noop,
         onUpdateProgress: noop,
         get: async () => { throw new Error('OFFLINE'); }, ajax: async () => { throw new Error('OFFLINE'); },
-        studyRead: async (_id, url) => ({
-          url, type: 'text/html', bytes: new TextEncoder().encode('<div role="main"><p>Реальные учебные данные</p></div>'),
-        }),
+        studyRead: async (_id, url) => {
+          if (url.endsWith('?id=2')) throw new Error('STUDY_RESTRICTED');
+          return {
+            url, type: 'text/html', bytes: new TextEncoder().encode('<div role="main"><p>Реальные учебные данные</p></div>'),
+          };
+        },
         studyCancel: async () => {},
         studyCopy: async (text) => calls.push({ copy: text }),
         saveData: async (name, text) => { calls.push({ name, text }); return name; },
@@ -189,7 +215,7 @@ app.whenReady().then(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       const list = contentTab({ sections: [{ id: 'section-1', name: 'Databases', summary: '<p>Цель</p>', activities: [
         { name: '1.1 Data', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=1' },
-        { name: '1.1 Notes', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=2' },
+        { name: 'Topic 1.1 Notes', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=2' },
         { name: 'Other', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=3' },
       ] }] });
       document.querySelector('#content').replaceChildren(list);
@@ -219,7 +245,8 @@ app.whenReady().then(async () => {
     };
     const ui = await win.webContents.executeJavaScript('(' + verifyUi.toString() + ')()');
     assert.equal(ui.picks, 2);
-    assert.match(ui.preview, /Explain the material[\s\S]*Реальные учебные данные/);
+    assert.match(ui.preview, /Explain the material[\s\S]*<material id="S1">[\s\S]*Реальные учебные данные/);
+    assert.match(ui.preview, /<coverage>\s*Topic 1\.1 Notes — Access restricted\s*<\/coverage>/);
     assert.equal(ui.withinViewport, true);
     assert.ok(ui.calls.some((call) => call.copy === ui.preview));
     assert.ok(ui.calls.some((call) => call.name === '1.1 Data.txt' && call.text === ui.preview));

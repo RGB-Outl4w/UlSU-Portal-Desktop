@@ -1644,18 +1644,6 @@ function studyItemButton(item) {
   }, icon('sparkles'));
 }
 
-const studyStatus = {
-  reading: 'Извлечение…', ok: 'Текст извлечён', restricted: 'Доступ ограничен',
-  missing: 'Материал недоступен или ссылка не поддерживается', expired: 'Сессия истекла. Войдите в портал.',
-  offline: 'Нет связи с порталом', limit: 'Материал превышает лимит размера или обработки',
-  budget: 'Достигнут общий лимит. Выберите меньше материалов и повторите извлечение.',
-  unsupported: 'Формат не поддерживается', invalid: 'Не удалось прочитать материал',
-  scan: 'В PDF нет текстового слоя', empty: 'Текст не найден',
-  link: 'Ссылка или видео. Текст не извлекался.', book: 'Портал не предоставил полную версию книги',
-  chapter: 'Извлечена только доступная глава книги',
-  parser: 'Не удалось загрузить модуль чтения', cancelled: 'Извлечение отменено',
-};
-
 function openStudy(course, topic, items, groups = [], initialSelection = items) {
   const dlg = $('#study');
   if (dlg.open || !items.length) return;
@@ -1697,7 +1685,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     feedback.textContent = '';
     for (const row of rows) {
       row.result = null;
-      row.status.textContent = row.item.restricted ? T(studyStatus.restricted) : '';
+      row.status.textContent = row.item.restricted ? T(Study.statuses.restricted) : '';
     }
     update();
     try {
@@ -1707,7 +1695,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
           if (status !== 'reading') finished++;
           const completion = active[index].item.completion;
           if (!completion?.manual && completion?.done === false && ['ok', 'chapter', 'scan', 'empty'].includes(status)) refreshAfter = true;
-          active[index].status.textContent = T(studyStatus[status]);
+          active[index].status.textContent = T(Study.statuses[status]);
           feedback.textContent = T('Проверено материалов: {0} из {1}', finished, active.length);
         },
       });
@@ -1743,7 +1731,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const rows = items.map((item) => {
     const pick = h('input', { type: 'checkbox', onchange: update });
     pick.checked = selected.has(item);
-    const status = h('span', { class: 'sub' }, item.restricted ? T(studyStatus.restricted) : '');
+    const status = h('span', { class: 'sub' }, item.restricted ? T(Study.statuses.restricted) : '');
     return { item, pick, status, el: h('label', { class: 'study-row' }, pick,
       h('span', {}, item.name, item.section ? h('span', { class: 'sub' }, item.section) : null), status) };
   });
