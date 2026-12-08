@@ -1,5 +1,10 @@
 # Changelog / История изменений
 
+## Unreleased / Не выпущено
+
+- Fixed the Study Assistant dialog’s dark theme background, icon spacing, and custom instructions field.
+- Исправлены фон окна ИИ-помощника в тёмной теме, отступ возле значка и размер поля для своего задания.
+
 ## 1.3.0-beta.4 — 2026-12-08 (pre-release)
 
 **English**

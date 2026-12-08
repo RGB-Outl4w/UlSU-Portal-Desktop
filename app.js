@@ -1664,7 +1664,8 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const preview = h('textarea', { readonly: '', rows: '8', 'aria-label': T('Предпросмотр промта') });
   const template = h('select', { class: 'box-input', 'aria-label': T('Шаблон задания') },
     Study.templates.map(([label], i) => h('option', { value: i }, T(label))));
-  const custom = h('textarea', { rows: '3', hidden: '', maxlength: '12000', 'aria-label': T('Своё задание') });
+  const custom = h('textarea', { rows: '3', maxlength: '12000' });
+  const customField = h('label', { class: 'study-field study-custom', hidden: '' }, T('Своё задание'), custom);
   const close = h('button', { class: 'icon-btn', autofocus: '', title: T('Закрыть (Esc)'),
     'aria-label': T('Закрыть (Esc)'), onclick: () => dlg.close() }, '✕');
   const button = (label, onclick, cls = 'tool-btn') => h('button', { class: cls, type: 'button', onclick }, T(label));
@@ -1754,7 +1755,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     const active = rows.filter((row) => row.pick.checked);
     const results = active.map((row) => row.result).filter(Boolean);
     const instruction = Number(template.value) === Study.templates.length - 1 ? custom.value.trim() : T(Study.templates[template.value][1]);
-    custom.hidden = Number(template.value) !== Study.templates.length - 1;
+    customField.hidden = Number(template.value) !== Study.templates.length - 1;
     const prompt = results.some((result) => result.text) && instruction
       ? Study.prompt({ course, topic: currentTopic, instruction }, results, T) : '';
     if (preview.value !== prompt) preview.value = prompt;
@@ -1782,7 +1783,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       h('div', { class: 'study-actions' }, scope, all, none),
       selection, h('div', { class: 'study-list' }, rows.map((row) => row.el)),
       h('div', { class: 'study-actions' }, extract, cancel),
-      h('label', { class: 'study-field' }, T('Шаблон задания'), template), custom,
+      h('label', { class: 'study-field' }, T('Шаблон задания'), template), customField,
       h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), info, feedback),
     h('div', { class: 'study-actions study-footer' }, copy, save, chat));
   const background = () => { if (mobile && document.hidden) run?.abort(); };
@@ -1812,9 +1813,9 @@ function contentTab(c) {
       h('summary', {}, h('span', { class: 'sec-name' }, s.name || T('Без названия')),
         t.total ? h('span', { class: 'pill' + (t.done === t.total ? ' ok' : '') }, `${t.done}/${t.total}`) : null),
       s.summary ? rich(s.summary, true) : null,
-      materials.length ? h('div', { class: 'study-section-action' }, h('button', { class: 'chip-btn',
+      materials.length ? h('div', { class: 'study-section-action' }, h('button', { class: 'chip-btn study-chip',
         onclick: () => openStudy(studyCourse(), s.name, materials, Study.topics(materials)),
-      }, icon('sparkles'), T('ИИ-помощник по учёбе'))) : null,
+      }, icon('sparkles'), h('span', {}, T('ИИ-помощник по учёбе')))) : null,
       h('div', { class: 'acts' }, s.activities.map(activityRow)));
     det.addEventListener('toggle', () => { if (det.open) ui.course.closed.delete(s.id); else ui.course.closed.add(s.id); });
     return det;
@@ -2003,9 +2004,9 @@ Object.assign(views, {
             ] : h('div', { class: 'pct' }, T('Отслеживание выполнения не включено')),
             h('div', { class: 'hero-actions' },
               info.id ? favButton(info) : null,
-              materials.length && ui.course.tab !== 'people' ? h('button', { class: 'chip-btn',
+              materials.length && ui.course.tab !== 'people' ? h('button', { class: 'chip-btn study-chip',
                 onclick: () => openStudy(studyCourse(), T('Выбранные материалы'), materials, [], []),
-              }, icon('sparkles'), T('ИИ-помощник по учёбе')) : null,
+              }, icon('sparkles'), h('span', {}, T('ИИ-помощник по учёбе'))) : null,
               h('button', { class: 'chip-btn', onclick: () => portal.open(`${BASE}/grade/report/user/index.php?id=${ui.course.id}`) }, T('Оценки по курсу'))))),
         { content: contentTab, materials: materialsTab, people: peopleTab }[ui.course.tab](c),
       ];
