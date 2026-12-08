@@ -36,7 +36,7 @@ The app data folder is `%APPDATA%\ulportal` on Windows and `~/Library/Applicatio
 - **Automatic error reports, off unless you switch them on.** **Settings → Error reports → Send** makes the app send its own error messages the same way (version, platform, operating system, message, file names only), at most 5 a day.
 - **Nothing else.** No analytics, tracking, telemetry or advertising.
 
-## AI Study Assistant (unreleased)
+## AI Study Assistant (1.3.0 beta)
 
 The assistant fetches selected course materials with your existing portal session and extracts their text on your device. It keeps extracted text and prompts in memory while the dialog is open. Copy writes to the system clipboard, and TXT export writes a file you choose to save. **Copy and open ChatGPT** writes to the clipboard and opens the site in your browser. You decide whether to paste or send the prompt. The app sends no extracted material or prompt to ChatGPT, Supabase, or another service.
 

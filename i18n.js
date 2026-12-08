@@ -462,7 +462,7 @@ const EN = {
   'Установить': 'Install',
   'Загрузка обновления': 'Downloading the update',
   'Установка…': 'Installing…',
-  'Подтвердите установку на экране Android. Если Play Защита предупредит, нажмите «Подробнее» → «Всё равно установить».': 'Confirm the installation on the Android screen. If Play Protect warns, tap More details → Install anyway.',
+  'Подтвердите установку на экране Android. Если Play Защита предложит проверку, дождитесь результата. Если она считает APK вредоносным или блокирует установку, остановитесь.': 'Confirm the installation on the Android screen. If Play Protect offers a scan, wait for the result. If it reports the APK as harmful or blocks installation, stop.',
   'Разрешите установку из этого приложения, вернитесь и нажмите «Установить» ещё раз.': 'Allow installs from this app, come back and press Install again.',
   'Не удалось скачать обновление. Проверьте подключение.': 'Could not download the update. Check your connection.',
   'Файл обновления повреждён, попробуйте ещё раз': 'The update file is damaged, please try again',
