@@ -29,21 +29,23 @@ const clean = (list) => list.flat(Infinity).filter((k) => k != null && k !== '' 
 let diskMode = false;
 let diskAt = Infinity;
 let staleAt = null; // set when a network read fell back to the disk copy (portal unreachable)
-const viaDisk = (call) => {
+const viaDisk = (call, onCache) => {
   const mode = diskMode ? 'cache' : undefined;
   return call(mode).then((r) => {
     if (!mode) return r;
+    onCache?.();
     diskAt = Math.min(diskAt, r.at);
     return r.data;
   }, async (e) => {
     if (mode || !isOffline(e)) throw e;
     const r = await call('cache').catch(() => { throw e; }); // no saved copy: still "offline"
+    onCache?.();
     staleAt = Math.min(staleAt ?? Infinity, r.at);
     offline(staleAt, e);
     return r.data;
   });
 };
-const pget = (path) => viaDisk((mode) => portal.get(path, mode));
+const pget = (path, onCache) => viaDisk((mode) => portal.get(path, mode), onCache);
 const pajax = (method, args) => viaDisk((mode) => portal.ajax(method, args, mode));
 
 async function fromDisk(load) {
@@ -237,7 +239,10 @@ function parsePlan(doc) {
 
 // /my/ holds week parity and profile; the timetable itself is loaded by the schedule block via AJAX.
 async function loadMy() {
-  const [my, sched] = await Promise.all([pget('/my/'), pget('/blocks/schedule/ajax_schedule.php')]);
+  const updateWidget = !diskMode && portal.scheduleWidgetWriter ? await portal.scheduleWidgetWriter().catch(() => null) : null;
+  let usedCache = false;
+  const markCached = () => { usedCache = true; };
+  const [my, sched] = await Promise.all([pget('/my/', markCached), pget('/blocks/schedule/ajax_schedule.php', markCached)]);
   const doc = html(my + JSON.parse(sched).html);
   const data = { weeks: parseSchedule(doc), profile: parseProfile(doc), userid: Number(doc.querySelector('[data-userid]')?.dataset.userid) };
   renderProfile(data.profile);
@@ -252,6 +257,7 @@ async function loadMy() {
   mySesskey = my.match(/"sesskey":"(\w+)"/)?.[1] || mySesskey;
   myContext = my.match(/"contextid":(\d+)/)?.[1] || myContext; // /my/ is in the user's own context
   myUserid = data.userid || myUserid;
+  if (updateWidget && data.userid && !usedCache) updateWidget(Parse.widgetSchedule(data.weeks)).catch(() => {});
   return data;
 }
 
@@ -2413,7 +2419,11 @@ async function loadFiles() {
 async function fileAction(fs, action, fields) {
   const r = JSON.parse(await portal.post(`/repository/draftfiles_ajax.php?action=${action}`, { client_id: fs.client, itemid: fs.itemid, ...fields }));
   if (r?.error) throw new Error(r.error);
-  await portal.post('/user/files.php', fs.save);
+  try {
+    await portal.post('/user/files.php', fs.save);
+  } finally {
+    filesGen++;
+  }
 }
 
 async function listFiles(fs, filepath) {
@@ -2424,7 +2434,7 @@ async function listFiles(fs, filepath) {
 // Saving /user/files.php replaces all personal files with the draft it was given, so drafts are committed
 // one at a time, and a draft opened before the latest commit is swapped for a fresh one first.
 let filesQueue = Promise.resolve();
-let filesGen = 0; // bumped by every commit made outside the Личные файлы screen
+let filesGen = 0; // also bumped to discard a draft after an upload attempt
 const filesExclusive = (fn) => (filesQueue = filesQueue.then(fn, fn));
 async function freshFs(fs) {
   if (fs.gen === filesGen) return fs;
@@ -2562,30 +2572,47 @@ function filesTab() {
       portal.keep(`files ${ui.svc.path}`, list.map(({ type, filename, fullname, filepath }) => ({ type, filename, fullname, filepath }))).catch(() => {}); // for search
       const crumbs = ui.svc.path.split('/').filter(Boolean);
       const go = (p) => { ui.svc.path = p; draw(); };
+      const alert = h('div', { class: 'files-error', role: 'alert' });
+      const alertLine = (title, detail) => alert.replaceChildren(
+        icon('alert'), h('div', {}, h('strong', {}, title), h('div', {}, detail)));
       const picker = h('input', { type: 'file', multiple: '', hidden: '', onchange: async () => {
         const files = [...picker.files];
+        picker.value = '';
         if (!files.length) return;
-        const big = files.find((f) => f.size > fs.maxbytes);
-        if (big) { alertLine(T('«{0}» больше {1}', big.name, fmtSize(fs.maxbytes))); return; }
+        const filepath = ui.svc.path;
+        alert.replaceChildren();
+        const big = fs.maxbytes > 0 && files.find((f) => f.size > fs.maxbytes);
+        if (big) { alertLine(T('Не удалось загрузить файлы'), T('«{0}» больше {1}', big.name, fmtSize(fs.maxbytes))); return; }
         if (!await confirmBox(T('Загрузить в Личные файлы?'), files.map((f) => `${f.name} (${fmtSize(f.size)})`).join(', '), T('Загрузить'))) return;
+        let uploading;
         try {
           await filesExclusive(async () => {
             const cur = await freshFs(fs);
-            for (const f of files) await portal.upload({ itemid: cur.itemid, filepath: ui.svc.path, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
-            await portal.post('/user/files.php', cur.save); // commit the draft area
+            try {
+              for (const f of files) {
+                uploading = f;
+                await portal.upload({ itemid: cur.itemid, filepath, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+              }
+              uploading = undefined;
+              await portal.post('/user/files.php', cur.save); // commit the draft area
+            } finally {
+              filesGen++; // A failed batch may have left uncommitted files in this draft.
+            }
           });
           ui.svc.fs = null; // new draft itemid after saving
           draw();
-        } catch (e) { alertLine(T('Не загружено: {0}', errText(e))); }
+        } catch (e) {
+          const title = uploading ? T('Не удалось загрузить «{0}» ({1})', uploading.name, fmtSize(uploading.size)) : T('Не удалось загрузить файлы');
+          alertLine(title, errText(e));
+        }
       } });
-      const alertLine = (t) => box.querySelector('.send-err')?.replaceChildren(t);
       // Every change commits the draft, which gives the area a new itemid: reload it, then redraw.
       const change = async (run) => {
         try {
           await filesExclusive(async () => run(await freshFs(fs)));
           ui.svc.fs = null;
           draw();
-        } catch (e) { alertLine(T('Не сохранено: {0}', errText(e))); }
+        } catch (e) { alertLine(T('Не удалось сохранить изменения'), errText(e)); }
       };
       box.replaceChildren(
         fs.quota ? h('div', { class: 'card pane quota' },
@@ -2603,7 +2630,7 @@ function filesTab() {
             change((fs) => fileAction(fs, 'mkdir', { filepath: ui.svc.path, newdirname: input.value.trim() }));
           } }, T('Новая папка')),
           h('button', { class: 'btn', onclick: () => picker.click() }, T('Загрузить файлы'))),
-        h('div', { class: 'send-err' }),
+        alert,
         list.length ? stagger(h('div', { class: 'card files' }, list.map((f) => {
           const folder = f.type === 'folder';
           const name = folder ? f.fullname : f.filename;
@@ -3226,17 +3253,21 @@ $('#news-close').addEventListener('click', () => {
   pref('newsSeen', [...newsSeen(), newsShown.id].slice(-50).join(','));
   checkNews();
 });
-// Settings switches; a pref left empty means the default: announcements and the update check on,
-// automatic error reports off.
-const SWITCHES = { news: 'on', autoUpdate: 'on', errReports: 'off' };
+// The settings store an empty value when the default is selected.
+const SWITCHES = { news: 'on', autoUpdate: 'on', errReports: 'off', deadlineReminders: 'off', gradeAlerts: 'off' };
 for (const [key, def] of Object.entries(SWITCHES)) {
   const seg = $(`#${key}-seg`);
-  const mark = () => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.v === (pref(key) || def)));
+  const mark = () => seg.querySelectorAll('button').forEach((b) => {
+    const active = b.dataset.v === (pref(key) || def);
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
   seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     pref(key, b.dataset.v === def ? '' : b.dataset.v);
     mark();
     slide(seg);
-    if (key !== 'errReports') checkNews();
+    if (key === 'news' || key === 'autoUpdate') checkNews();
+    if ((key === 'deadlineReminders' || key === 'gradeAlerts') && b.dataset.v === 'on') portal.poll();
   }));
   mark();
 }
@@ -3747,7 +3778,9 @@ document.querySelectorAll('#theme-seg button').forEach((b) => b.addEventListener
   if (portal.platform === 'android') keepPlace();
   setTheme(b.dataset.theme);
 }));
-$('#settings').addEventListener('toggle', (e) => { if (e.newState === 'open') { slide($('#theme-seg')); slide($('#lang-seg')); slide($('#news-seg')); slide($('#autoUpdate-seg')); slide($('#errReports-seg')); } });
+$('#settings').addEventListener('toggle', (e) => {
+  if (e.newState === 'open') e.currentTarget.querySelectorAll('.seg').forEach(slide);
+});
 $('#collapse').addEventListener('click', toggleCollapse);
 $('#logout').addEventListener('click', async () => {
   $('#settings').hidePopover();

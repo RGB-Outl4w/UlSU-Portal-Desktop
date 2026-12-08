@@ -27,6 +27,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -77,6 +78,7 @@ public class UlPortalPlugin extends Plugin {
     // reached app.js under an open overlay, which minimized the app with the page still on screen.
     private final List<Runnable> overlayBacks = new ArrayList<>();
     private final List<Runnable> pageCloses = new ArrayList<>(); // portal pages (not sign-in), for handleOnStart
+    private boolean choosingPortalFile;
     private long stoppedAt;
 
     @Override
@@ -144,6 +146,7 @@ public class UlPortalPlugin extends Plugin {
             for (PluginCall c : calls) c.reject("Вход отменён");
             return;
         }
+        ScheduleWidget.clear(getContext());
         PortalCheck.prefs(getContext()).edit().putString("state", "ok").apply();
         // The sign-in page's RU | EN switch sets the language of the whole portal session; the app reads the
         // portal's pages in Russian, so its session goes back to Russian before anything is loaded.
@@ -365,7 +368,21 @@ public class UlPortalPlugin extends Plugin {
             cover.addView(logo, new FrameLayout.LayoutParams((int) (64 * dp), (int) (64 * dp), Gravity.CENTER));
             cover.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             cover.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (3 * dp), Gravity.TOP));
+            boolean[] done = { false }, closing = { false };
             web.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                    if (closing[0] || choosingPortalFile) return false;
+                    choosingPortalFile = true;
+                    // Reuse Capacitor's registered Android picker for the separate portal WebView.
+                    boolean handled = getBridge().getWebView().getWebChromeClient().onShowFileChooser(view, files -> {
+                        choosingPortalFile = false;
+                        if (!closing[0]) callback.onReceiveValue(files);
+                    }, params);
+                    if (!handled) choosingPortalFile = false;
+                    return handled;
+                }
+
                 @Override
                 public void onProgressChanged(WebView view, int progress) {
                     bar.animate().cancel();
@@ -382,7 +399,6 @@ public class UlPortalPlugin extends Plugin {
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
-            boolean[] done = { false }, closing = { false };
             Runnable[] close = { null };
             // Sign-in: back steps back through the sign-in pages (password -> MAX code), then cancels.
             // A portal page: one back closes it and returns to the app screen it was opened from.
@@ -408,6 +424,7 @@ public class UlPortalPlugin extends Plugin {
             web.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageStarted(WebView view, String page, Bitmap favicon) {
+                    if (!login && isLoginPage(page)) ScheduleWidget.clear(getContext());
                     // Leaving the sign-in pages: the portal itself (/my/) loads next. Keep it out of sight.
                     if (login && page.startsWith(BASE + "/") && !isLoginPage(page)) view.animate().alpha(0f).setDuration(120);
                 }
@@ -666,10 +683,33 @@ public class UlPortalPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void scheduleWidgetGeneration(PluginCall call) {
+        call.resolve(new JSObject().put("generation", ScheduleWidget.generation()));
+    }
+
+    @PluginMethod
+    public void updateScheduleWidget(PluginCall call) {
+        try {
+            ScheduleWidget.save(getContext(), call.getData());
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not save the widget timetable");
+        }
+    }
+
+    @PluginMethod
+    public void clearScheduleWidget(PluginCall call) {
+        ScheduleWidget.clear(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
     public void clearCookies(PluginCall call) {
-        PortalCheck.reset(getContext());
+        long generation = PortalCheck.beginLogout(getContext());
+        ScheduleWidget.clear(getContext());
         CookieManager.getInstance().removeAllCookies((ok) -> {
             CookieManager.getInstance().flush();
+            PortalCheck.endLogout(generation);
             call.resolve();
         });
     }
@@ -731,7 +771,7 @@ public class UlPortalPlugin extends Plugin {
 
     @Override
     protected void handleOnStart() {
-        if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 5 * 60_000) {
+        if (!choosingPortalFile && stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 5 * 60_000) {
             for (Runnable c : new ArrayList<>(pageCloses)) c.run();
         }
     }

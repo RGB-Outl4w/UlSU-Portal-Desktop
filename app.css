@@ -829,6 +829,15 @@ progress { width: 140px; height: 6px; vertical-align: middle; accent-color: var(
 .quota .bar { margin-top: 4px; }
 .files-bar { display: flex; align-items: center; gap: 12px; }
 .files-bar .btn { margin: 0 0 0 auto; }
+.files-error {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--r);
+  border: 1px solid color-mix(in oklab, var(--danger) 32%, transparent);
+  background: color-mix(in oklab, var(--danger) 9%, var(--card)); color: var(--text);
+  font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.files-error:empty { position: absolute; width: 0; height: 0; padding: 0; border: 0; overflow: hidden; }
+.files-error > .i { flex: none; width: 18px; height: 18px; color: var(--danger); }
+.files-error strong { display: block; margin-bottom: 2px; }
 .crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); }
 .crumbs button { padding: 4px 8px; border-radius: var(--r-sm); font-weight: 600; color: var(--text); }
 @media (hover: hover) { .crumbs button:hover { background: var(--side-hover); } }
