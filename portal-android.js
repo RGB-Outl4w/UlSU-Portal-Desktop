@@ -140,6 +140,8 @@
     const fields = { sesskey, repo_id: '4', itemid, savepath: filepath, title: name, overwrite: '0', author: '', license: 'allrightsreserved' };
     const res = await net(`${BASE}/repository/repository_ajax.php?action=upload`, {
       method: 'POST',
+      // CapacitorHttp skips the body without this header and adds the boundary itself.
+      headers: { 'Content-Type': 'multipart/form-data' },
       dataType: 'formData',
       data: [
         ...Object.entries(fields).map(([key, value]) => ({ key, value: String(value), type: 'string' })),
