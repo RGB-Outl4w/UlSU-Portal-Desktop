@@ -89,7 +89,7 @@ npm start
 
 Requires [Node.js](https://nodejs.org) 22.13 or newer.
 
-### AI Study Assistant (unreleased)
+### AI Study Assistant (1.3.0 beta)
 
 In **Courses**, open **AI Study Assistant** from a course, section, material row or reader. Select the whole section, a topic group, or individual materials. Extract text, choose a template or enter your own instructions, then review the prompt and its estimated size. You can copy it, save a UTF-8 TXT file, or copy it and open ChatGPT to paste it yourself. The assistant creates prompts. The AI service produces answers only after you choose to share a prompt.
 

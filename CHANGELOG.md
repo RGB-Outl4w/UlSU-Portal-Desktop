@@ -1,9 +1,16 @@
 # Changelog / История изменений
 
-## Unreleased / Не выпущено
+## 1.3.0-beta.4 — 2026-12-08 (pre-release)
 
+**English**
 - **AI Study Assistant** in Courses and the reader. Select course materials, extract text locally, preview a Russian or English study prompt, then copy it or save it as TXT. Prompts include source IDs for citations and list partial or missing text. An optional shortcut copies the prompt and opens ChatGPT for manual pasting.
+- If the portal session expires during extraction, the assistant keeps available text and stops further authenticated requests.
+- The Android updater explains how to respond to Play Protect scan prompts and install blocks.
+
+**Русский**
 - **ИИ-помощник по учёбе** в курсах и окне чтения. Выберите материалы, извлеките текст на устройстве, просмотрите промт на русском или английском и скопируйте его либо сохраните в TXT. Промт нумерует источники для ссылок и перечисляет пропущенные или частично прочитанные материалы. Дополнительная кнопка копирует промт и открывает ChatGPT для ручной вставки.
+- Если во время извлечения истекает сессия портала, помощник сохраняет доступный текст и прекращает запросы, требующие входа.
+- Экран обновления Android объясняет, что делать при запросе проверки или блокировке установки Play Защитой.
 
 ## 1.3.0-beta.3 — 2026-12-08 (pre-release)
 
