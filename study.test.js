@@ -8,20 +8,51 @@ const path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'ulportal-study-')));
 
 function samplePdf(content) {
-  const objects = [
+  return pdfWithObjects([
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-  ];
+  ]);
+}
+
+function pdfWithObjects(objects) {
   let pdf = '%PDF-1.4\n';
   const offsets = objects.map((obj, i) => {
     const offset = pdf.length;
     pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
     return offset;
   });
-  return pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+  const size = objects.length + 1;
+  return pdf + `xref\n0 ${size}\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+}
+
+function textBoxPdf(tagged = true) {
+  const lines = [
+    ['количественн', 30, 700], ['ые', 66, 686],
+    ['порядковые', 30, 655], ['неупорядочен', 130, 658], ['ные', 162.4, 644],
+    ['по', 30, 610], ['времени', 12, 596],
+  ];
+  const glyphs = [...new Set(lines.flatMap(([label]) => [...label]))];
+  const code = (character) => (65 + glyphs.indexOf(character)).toString(16);
+  const map = `begincmap\n1 begincodespacerange\n<00> <ff>\nendcodespacerange\n${glyphs.length} beginbfchar\n` +
+    glyphs.map((character) => `<${code(character)}> <${character.charCodeAt(0).toString(16).padStart(4, '0')}>`).join('\n') + '\nendbfchar\nendcmap';
+  const content = lines.map(([label, x, y], i) =>
+    `/Span << /MCID ${i} >> BDC BT /F1 12 Tf ${x} ${y} Td <${[...label].map(code).join('')}> Tj ET EMC`).join('\n');
+  return pdfWithObjects([
+    tagged ? '<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 7 0 R /MarkInfo << /Marked true >> >>'
+      : '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /StructParents 0 >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /ToUnicode 6 0 R >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    `<< /Length ${map.length} >>\nstream\n${map}\nendstream`,
+    '<< /Type /StructTreeRoot /K [8 0 R 9 0 R 10 0 R] /ParentTree 14 0 R /RoleMap << /Textbox /Sect >> >>',
+    ...[11, 12, 13].map((p) => `<< /Type /StructElem /S /Textbox /P 7 0 R /Pg 3 0 R /K [${p} 0 R] >>`),
+    ...[[8, '0 1'], [9, '2 3 4'], [10, '5 6']].map(([box, ids]) => `<< /Type /StructElem /S /P /P ${box} 0 R /Pg 3 0 R /K [${ids}] >>`),
+    '<< /Nums [0 [11 0 R 11 0 R 12 0 R 12 0 R 12 0 R 13 0 R 13 0 R]] >>',
+  ]);
 }
 
 app.whenReady().then(async () => {
@@ -117,6 +148,8 @@ app.whenReady().then(async () => {
       const slideLayout = await office('pptx', { 'ppt/slides/slide1.xml': '<a:p xmlns:a="' + slide + '"><a:r><a:t>First line</a:t></a:r><a:br/><a:r><a:t>Second line</a:t></a:r></a:p>' });
       const splitPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Tr) Tj /F1 11.8 Tf (uncate) Tj /F1 12 Tf ( table) Tj 0 -18 Td (SELECT 1) Tj ET'))}) });
       const validPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Study assistant) Tj ET'))}) });
+      const boxPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(textBoxPdf())}) });
+      const untaggedBoxPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(textBoxPdf(false))}) });
       const scanned = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf(''))}) });
       const pdf = await import('./study-vendor/pdf.min.mjs');
       const bad = await office('docx', { 'word/document.xml': '<!DOCTYPE a [<!ENTITY leak "private">]><a>&leak;</a>' })
@@ -142,7 +175,7 @@ app.whenReady().then(async () => {
         bookFallback,
         wrapped,
         resourceRequests,
-        docx, pptx, wordLayout, slideLayout, splitPdf, validPdf, scanned, older, bad,
+        docx, pptx, wordLayout, slideLayout, splitPdf, validPdf, boxPdf, untaggedBoxPdf, scanned, older, bad,
         unsafe: ['https://outside.test/mod/page/view.php?id=1', '/mod/quiz/view.php?id=1',
           '/pluginfile.php/42/mod_quiz/a.pdf', 'https://u:p@portal.ulsu.ru/mod/page/view.php?id=1'].map((url) => StudySource.url(url)),
         path: StudySource.url('/mod/resource/view.php?id=2&sesskey=private#x'),
@@ -187,6 +220,8 @@ app.whenReady().then(async () => {
     assert.equal(result.docx, 'Кириллица');
     assert.match(result.pptx, /Два[\s\S]*Десять/);
     assert.equal(result.splitPdf, 'Truncate table\nSELECT 1');
+    assert.equal(result.boxPdf, 'количественные\nпорядковые\nнеупорядоченные\nпо\nвремени');
+    assert.match(result.untaggedBoxPdf, /количественн\nые/);
     assert.equal(result.wordLayout, 'SELECT\tcolumn\nFROM table');
     assert.equal(result.slideLayout, 'Слайд 1\nFirst line\nSecond line');
     assert.equal(result.validPdf, 'Study assistant');

@@ -1,5 +1,10 @@
 # Changelog / История изменений
 
+## Unreleased / Не выпущено
+
+- Study Assistant extraction keeps labeled PDF text boxes separate and rejoins some words split across lines within a label.
+- При извлечении текста из PDF ИИ-помощник разделяет подписи в текстовых блоках и соединяет слова, разорванные переносом внутри подписи.
+
 ## 1.3.0-beta.7 — 2026-12-10 (pre-release)
 
 - Dropdown menus follow their buttons while scrolling and close when tapped again. Study Assistant extraction joins words where the source marks a discretionary line break.
