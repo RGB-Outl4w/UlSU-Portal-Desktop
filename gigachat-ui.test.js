@@ -33,7 +33,7 @@ app.whenReady().then(async () => {
         choices: [{ message: { content: '<b>SELECT and JOIN</b>' }, finish_reason: 'length' }],
         usage: { total_tokens: 110 },
       };
-      return { choices: [{ message: { content: '{"choices":[1],"explanation":"<img src=x onerror=alert(1)>"}' } }] };
+      return { choices: [{ message: { content: '{"choice":1,"explanation":"<img src=x onerror=alert(1)>"}' } }] };
     },
   });
   ipcMain.handle('gigaChat', (_event, action, args) => execute(action, args));

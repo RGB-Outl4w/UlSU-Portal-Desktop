@@ -49,7 +49,7 @@ function pagesFor(lang) {
   const { instruction, single, multiple, pages } = lang === 'en' ? quiz.en : quiz.ru;
   return pages.map((page) => ({
     ...page,
-    prompt: [instruction, page.answer.length === 1 ? single : multiple,
+    prompt: [page.answer.length === 1 ? single : `${instruction}\n${multiple}`,
       page.question, ...page.options.map((option, index) => `${index}. ${option}`)].join('\n'),
   }));
 }
@@ -59,9 +59,11 @@ function suggestion(reply, page) {
   if (typeof content !== 'string' || content.length > 2000) return { error: 'response' };
   try {
     const json = content.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? content;
-    const { choices: raw, explanation } = JSON.parse(json);
+    const data = JSON.parse(json);
+    const { choice, choices: raw, explanation } = data;
     const single = page.answer.length === 1;
-    const entries = Array.isArray(raw) ? raw : single ? [raw] : [];
+    let entries = Array.isArray(raw) ? raw : single ? [raw] : [];
+    if (single && Object.hasOwn(data, 'choice')) entries = choice === -1 || choice === '-1' ? [] : [choice];
     const choices = entries.map((value) => typeof value === 'string' && /^\d$/.test(value) ? Number(value) : value);
     if ((!single && !Array.isArray(raw)) || choices.length > (single ? 1 : page.options.length)
       || new Set(choices).size !== choices.length
@@ -153,7 +155,8 @@ function createGigaChat({ read, save, remove, request = send }) {
         return { connected: true };
       }
       token = authorized;
-      const body = JSON.stringify({ model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1, response_format: quiz.format,
+      const format = fixture.answer.length === 1 ? quiz.singleFormat : quiz.format;
+      const body = JSON.stringify({ model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1, response_format: format,
         messages: [{ role: 'user', content: fixture.prompt }] });
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();

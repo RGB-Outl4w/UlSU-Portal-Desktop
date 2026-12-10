@@ -142,8 +142,9 @@ public class GigaChatPractice extends Plugin {
             rememberToken(auth, accessToken(auth));
         }
         JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
+        String format = page.getJSONArray("answer").length() == 1 ? "singleFormat" : "format";
         JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", quiz.getInt("maxOutputTokens"))
-            .put("temperature", 0.1).put("response_format", quiz.getJSONObject("format"))
+            .put("temperature", 0.1).put("response_format", quiz.getJSONObject(format))
             .put("messages", new JSONArray().put(message));
         JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
         return reviewResult(reply, page);
@@ -177,6 +178,11 @@ public class GigaChatPractice extends Plugin {
         Object raw = answer.opt("choices");
         if (!single && !(raw instanceof JSONArray)) return result("error", "response");
         JSONArray entries = raw instanceof JSONArray ? (JSONArray) raw : new JSONArray().put(raw);
+        if (single && answer.has("choice")) {
+            Object choice = answer.opt("choice");
+            entries = new JSONArray();
+            if (!Integer.valueOf(-1).equals(choice) && !"-1".equals(choice)) entries.put(choice);
+        }
         Object explanation = answer.opt("explanation");
         int optionCount = page.getJSONArray("options").length();
         if (entries.length() > (single ? 1 : optionCount) || (!answer.isNull("explanation") && !(explanation instanceof String))) {
@@ -200,9 +206,10 @@ public class GigaChatPractice extends Plugin {
         JSONArray pages = localized.getJSONArray("pages");
         for (int i = 0; i < pages.length(); i++) {
             JSONObject page = pages.getJSONObject(i);
-            StringBuilder prompt = new StringBuilder(localized.getString("instruction")).append('\n')
-                .append(localized.getString(page.getJSONArray("answer").length() == 1 ? "single" : "multiple"))
-                .append('\n').append(page.getString("question"));
+            boolean single = page.getJSONArray("answer").length() == 1;
+            String instruction = single ? localized.getString("single")
+                : localized.getString("instruction") + "\n" + localized.getString("multiple");
+            StringBuilder prompt = new StringBuilder(instruction).append('\n').append(page.getString("question"));
             JSONArray options = page.getJSONArray("options");
             for (int j = 0; j < options.length(); j++) prompt.append('\n').append(j).append(". ").append(options.getString(j));
             page.put("prompt", prompt.toString());

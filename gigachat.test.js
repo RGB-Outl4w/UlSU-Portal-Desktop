@@ -44,9 +44,38 @@ test('only built-in quiz questions reach the model, with the exact request previ
   const result = await run('review', { lang: 'ru', page: 0, prompt: 'private material', selections: [2] });
   const sent = JSON.parse(calls.at(-1).body);
   assert.equal(sent.messages[0].content, pages[0].prompt);
+  assert.match(pages[0].prompt, /choice — один номер/);
+  assert.doesNotMatch(pages[0].prompt, /choices/);
+  assert.equal(sent.response_format.schema.properties.choice.type, 'integer');
   assert.equal(sent.max_tokens, 80);
   assert.doesNotMatch(calls.at(-1).body, /private material|mock-secret/);
   assert.deepEqual(result, { choices: [1], explanation: 'Однозначно определяет строку.' });
+});
+
+test('single choice uses a scalar and keeps the model explanation and reported usage', async () => {
+  const { run } = fixture('{"choice":1,"explanation":"Первичный ключ однозначно определяет строку таблицы."}', 'stop', 80);
+  await run('connect', { key });
+  assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), {
+    choices: [1], explanation: 'Первичный ключ однозначно определяет строку таблицы.', tokens: 80,
+  });
+});
+
+test('the reported three-choice reply is preserved without highlighting an invalid single choice', async () => {
+  const reply = '{"choices":[0,1,2],"explanation":"Первичный ключ однозначно определяет строку таблицы."}';
+  const { run, calls } = fixture(reply, 'stop', 112);
+  await run('connect', { key });
+  assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), { message: reply, tokens: 112 });
+  assert.equal(calls.filter(({ target }) => target === 'chat').length, 1);
+});
+
+test('single-choice uncertainty and the existing multiple-choice format remain distinct', async () => {
+  const { run, calls } = fixture('{"choice":-1,"explanation":"Не уверен."}');
+  await run('connect', { key });
+  assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), { choices: [], explanation: 'Не уверен.' });
+  await run('review', { lang: 'ru', page: 1 });
+  const sent = JSON.parse(calls.at(-1).body);
+  assert.match(sent.messages[0].content, /choices — номера вариантов/);
+  assert.equal(sent.response_format.schema.properties.choices.type, 'array');
 });
 
 test('single choice accepts scalar, numeric string and fenced JSON replies', async () => {
