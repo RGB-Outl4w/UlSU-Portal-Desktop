@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto');
 const quiz = require('./practice-quiz.json');
 const { prepare } = require('./portal-quiz-source');
 
-const singleChoice = (page) => page.single ?? page.answer.length === 1;
+const singleChoice = (page) => page.single ?? page.answer?.length === 1;
 
 const targets = {
   token: 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth',
@@ -66,22 +66,30 @@ function suggestion(reply, page) {
     const data = JSON.parse(json);
     const { choice, choices: raw, explanation } = data;
     const single = singleChoice(page);
+    const matching = page.kind === 'match';
+    const offset = page.oneBased ? 1 : 0;
     let entries = Array.isArray(raw) ? raw : single ? [raw] : [];
-    if (single && Object.hasOwn(data, 'choice')) entries = choice === -1 || choice === '-1' ? [] : [choice];
-    const choices = entries.map((value) => typeof value === 'string' && /^\d$/.test(value) ? Number(value) : value);
-    if ((!single && !Array.isArray(raw)) || choices.length > (single ? 1 : page.options.length)
-      || new Set(choices).size !== choices.length
-      || choices.some((index) => !Number.isInteger(index) || index < 0 || index >= page.options.length)
+    if (single && Object.hasOwn(data, 'choice')) entries = String(choice) === String(offset - 1) ? [] : [choice];
+    const choices = entries.map((value) => (typeof value === 'string' || typeof value === 'number')
+      && /^\d{1,2}$/.test(String(value)) ? Number(value) - offset : NaN);
+    if ((!single && !Array.isArray(raw)) || (matching ? choices.length !== page.rows.length
+      : choices.length > (single ? 1 : page.options.length) || new Set(choices).size !== choices.length)
+      || choices.some((index) => !Number.isInteger(index) || index < (matching ? -1 : 0) || index >= page.options.length)
       || (explanation != null && typeof explanation !== 'string')) return { error: 'response' };
-    return { choices, explanation: explanation?.trim() || '' };
+    const detail = explanation?.trim() || '';
+    return { choices, explanation: page.oneBased
+      ? detail.replace(/^((?:the )?(?:correct )?answer\s*(?:is|[:—–-])\s*|(?:правильный )?ответ\s*[:—–-]\s*)\d{1,2}[.):]\s+/iu, '$1')
+      : detail };
   } catch { return { error: 'response' }; }
 }
 
 function reviewResult(reply, page) {
   const choice = reply?.choices?.[0];
   const content = choice?.message?.content;
-  const parsed = page ? suggestion(reply, page) : null;
-  const result = parsed && !parsed.error ? parsed : { message: typeof content === 'string' ? content.trim() : '' };
+  const parsed = page && page.kind !== 'short' ? suggestion(reply, page) : null;
+  const message = typeof content === 'string' ? content.trim() : '';
+  const result = page?.kind === 'short' ? { answerText: message.slice(0, 2000) }
+    : parsed && !parsed.error ? parsed : { message: page?.oneBased ? '' : message };
   const tokens = reply?.usage?.total_tokens;
   if (Number.isSafeInteger(tokens) && tokens >= 0) result.tokens = tokens;
   if (choice?.finish_reason === 'length') result.incomplete = true;
@@ -167,7 +175,7 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion, e
       token = authorized;
       const payload = { model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1,
         messages: [{ role: 'user', content: fixture.prompt }] };
-      if (!writtenReview) payload.response_format = singleChoice(fixture) ? quiz.singleFormat : quiz.format;
+      if (!writtenReview && fixture.kind !== 'short') payload.response_format = singleChoice(fixture) ? quiz.singleFormat : quiz.format;
       const body = JSON.stringify(payload);
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();

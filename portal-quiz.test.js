@@ -17,7 +17,7 @@ test('only a top-level trusted Moodle attempt route is eligible', () => {
 test('portal prompt accepts only bounded question and choice text', () => {
   const preview = prepare({ ...question, sesskey: 'PRIVATE', draft: 'MY DRAFT', picked: [1] }, 'en');
   assert.deepEqual(preview.options, question.options);
-  assert.match(preview.prompt, /0\. Foreign key\n1\. Primary key/);
+  assert.match(preview.prompt, /1\. Foreign key\n2\. Primary key/);
   assert.doesNotMatch(preview.prompt, /PRIVATE|MY DRAFT/);
   assert.equal(prepare({ ...question, options: ['same', 'same'] }, 'en'), null);
   assert.equal(prepare({ ...question, question: 'a'.repeat(1201) }, 'en'), null);
@@ -33,7 +33,7 @@ test('portal generation requires the native service opt-in and uses the exact pr
     request: async (target, options) => {
       if (target === 'token') return { access_token: 'mock-access', expires_at: Date.now() + 1800000 };
       payload = JSON.parse(options.body);
-      return { choices: [{ message: { content: '{"choice":1,"explanation":"It uniquely identifies a row."}' } }], usage: { total_tokens: 80 } };
+      return { choices: [{ message: { content: '{"choice":2,"explanation":"The correct answer is 2. Primary key."}' } }], usage: { total_tokens: 80 } };
     },
   };
   const normal = createGigaChat(dependencies);
@@ -41,11 +41,37 @@ test('portal generation requires the native service opt-in and uses the exact pr
   assert.equal(reads, 0);
   const portal = createGigaChat({ ...dependencies, portalQuiz: true });
   assert.deepEqual(await portal('reviewPortal', { snapshot: question, lang: 'en' }), {
-    choices: [1], explanation: 'It uniquely identifies a row.', tokens: 80,
+    choices: [1], explanation: 'The correct answer is Primary key.', tokens: 80,
   });
   assert.equal(payload.messages[0].content, prepare(question, 'en').prompt);
   assert.equal(payload.max_tokens, 80);
   assert.equal(payload.response_format.schema.properties.choice.type, 'integer');
+});
+
+test('ordered matching preserves repeated choices and flags uncertainty by row', async () => {
+  const snapshot = { kind: 'match', question: 'Match the letters', rows: ['alpha', 'beta', 'gamma'], options: ['First', 'Second'] };
+  assert.match(prepare(snapshot, 'en').prompt, /A\. alpha\nB\. beta\nC\. gamma\n1\. First\n2\. Second/);
+  let content = '{"choices":[2,2,0],"explanation":"Check the final row."}';
+  const service = createGigaChat({ portalQuiz: true, read: () => 'mock', request: async (target) => target === 'token'
+    ? { access_token: 'mock-access', expires_at: Date.now() + 1800000 }
+    : { choices: [{ message: { content } }] } });
+  assert.deepEqual(await service('reviewPortal', { snapshot, lang: 'en' }), { choices: [1, 1, -1], explanation: 'Check the final row.' });
+  content = '{"choices":[2,3,1],"explanation":"Wrong range"}';
+  assert.deepEqual(await service('reviewPortal', { snapshot, lang: 'en' }), { message: '' });
+});
+
+test('short answers send the question alone and use a bounded plain-text reply', async () => {
+  const snapshot = { kind: 'short', question: 'Что измеряет неопределённость?', draft: 'private answer', id: 8 };
+  const service = createGigaChat({ portalQuiz: true, read: () => 'mock', request: async (target, options) => {
+    if (target === 'token') return { access_token: 'mock-access', expires_at: Date.now() + 1800000 };
+    const body = JSON.parse(options.body);
+    assert.equal(body.messages[0].content, prepare(snapshot, 'ru').prompt);
+    assert.doesNotMatch(body.messages[0].content, /private answer/);
+    assert.equal(body.response_format, undefined);
+    assert.equal(body.max_tokens, 80);
+    return { choices: [{ message: { content: 'Энтропия.' } }] };
+  } });
+  assert.deepEqual(await service('reviewPortal', { snapshot, lang: 'ru' }), { answerText: 'Энтропия.' });
 });
 
 test('only the owner can stop a pending portal review', async () => {

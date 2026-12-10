@@ -112,6 +112,24 @@ app.whenReady().then(async () => {
     assert.equal(key, undefined);
     assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat', 'chat']);
     assert.equal(JSON.parse(calls[3].body).messages[0].content, result.prompt);
+    const setup = await win.webContents.executeJavaScript(`(async () => {
+      const dialog = document.querySelector('#practice');
+      dialog.close();
+      await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      const button = quizHelpButton();
+      document.body.append(button);
+      button.click();
+      const key = dialog.querySelector('input[type="password"]');
+      return {
+        open: dialog.open,
+        guide: dialog.querySelector('.giga-setup').open,
+        masked: key.type === 'password',
+        practiceQuiz: Boolean(dialog.querySelector('.practice-question')),
+        title: dialog.querySelector('h2').textContent,
+      };
+    })()`);
+    assert.deepEqual(setup, { open: true, guide: true, masked: true, practiceQuiz: false, title: 'Quiz assistant' });
+    assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat', 'chat']);
     if (process.env.ULPORTAL_PRACTICE_SCREENSHOT) {
       await win.webContents.executeJavaScript("document.querySelector('#practice .study-body').scrollTop = 0");
       fs.writeFileSync(process.env.ULPORTAL_PRACTICE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());

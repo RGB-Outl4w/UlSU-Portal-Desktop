@@ -5,4 +5,5 @@ globalThis.ulPortalQuiz = {
   preview: (snapshot) => ipcRenderer.invoke('portalQuiz:preview', snapshot),
   review: (id) => ipcRenderer.invoke('portalQuiz:review', id),
   cancel: (id) => ipcRenderer.invoke('portalQuiz:cancel', id),
+  remember: (state) => ipcRenderer.send('portalQuiz:remember', state),
 };

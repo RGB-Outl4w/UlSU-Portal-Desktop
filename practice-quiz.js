@@ -18,16 +18,21 @@
   };
   const call = (action, data) => portal.gigaChat(action, data).catch(() => ({ error: 'network' }));
 
-  practice.addEventListener('click', async () => {
+  practice.addEventListener('click', () => open());
+  window.openQuizAssistantSetup = (trigger) => open(trigger);
+
+  async function open(courseTrigger) {
     if (dialog.open) return;
+    const setupOnly = Boolean(courseTrigger);
     const settings = $('#settings');
     if (settings.matches(':popover-open')) settings.hidePopover();
-    const trigger = $('[popovertarget="settings"]');
+    const trigger = courseTrigger || $('[popovertarget="settings"]');
     const button = (label, run, className = 'tool-btn') => h('button', { type: 'button', class: className, onclick: run }, T(label));
     const node = (label, attrs = {}) => h('p', attrs, T(label));
     const close = h('button', { class: 'icon-btn', autofocus: '', type: 'button',
       'aria-label': T('Закрыть (Esc)'), onclick: () => dialog.close() }, '✕');
-    const title = h('div', { class: 'reader-bar' }, h('h2', { id: 'practice-title' }, T('Тренировочный тест')), close);
+    const title = h('div', { class: 'reader-bar' }, h('h2', { id: 'practice-title' },
+      T(setupOnly ? 'Помощник по тестам' : 'Тренировочный тест')), close);
     const body = h('div', { class: 'study-body' }, node('Загрузка…', { role: 'status' }));
     dialog.replaceChildren(title, body);
     dialog.showModal();
@@ -40,9 +45,9 @@
       dialog.replaceChildren();
       trigger?.focus();
     }, { once: true });
-    const { pages } = await call('quiz', { lang: LANG });
+    const { pages } = setupOnly ? { pages: [] } : await call('quiz', { lang: LANG });
     if (!active || !dialog.open) return;
-    if (!pages?.length) {
+    if (!setupOnly && !pages?.length) {
       body.replaceChildren(node('Тренировочный тест недоступен.', { role: 'status' }));
       return;
     }
@@ -109,8 +114,13 @@
       h('p', {}, h('strong', {}, T('Сбер показывает Authorization Key только один раз. Если хотите подключить другое устройство, сохраните ключ в менеджере паролей, прежде чем закрыть окно Сбера.'))),
       h('div', { class: 'study-actions' },
         button('Открыть Sber Studio', () => portal.open(studio)), button('Инструкция Сбера', () => portal.open(guide))),
-      form, node('Ключ хранится на этом устройстве. Вход в Сбер выполняется в браузере.', { class: 'sub' }));
-    body.replaceChildren(node('Учебные вопросы вымышлены. Проверка ответов работает офлайн.', { class: 'sub' }),
+      form, node('Приложение хранит ключ на этом устройстве в зашифрованном виде. Вход в Сбер выполняется в браузере.', { class: 'sub' }));
+    setup.open = setupOnly;
+    if (setupOnly) {
+      body.replaceChildren(node('Подключите личный ключ GigaChat, чтобы получать подсказки к тестам. Начните попытку в Moodle и откройте кнопку AI.', { class: 'sub' }),
+        h('section', { class: 'giga-panel' }, connection, setup, status,
+          h('div', { class: 'study-actions' }, stop)));
+    } else body.replaceChildren(node('Учебные вопросы вымышлены. Проверка ответов работает офлайн.', { class: 'sub' }),
       pageStatus, questions, h('div', { class: 'study-actions' }, check, previous, next), localReview,
       h('section', { class: 'giga-panel', 'aria-labelledby': 'giga-title' },
         h('div', { class: 'giga-heading' }, h('h3', { id: 'giga-title' }, 'GigaChat'), h('span', {}, T('Личный ключ API'))),
@@ -145,8 +155,8 @@
       key.disabled = connect.disabled = disconnect.disabled = pending;
       disconnect.hidden = !canRemove;
       stop.hidden = !pending;
-      check.disabled = selected[pageIndex].size === 0;
-      prompt.textContent = pages[pageIndex].prompt;
+      check.disabled = !selected[pageIndex]?.size;
+      prompt.textContent = pages[pageIndex]?.prompt ?? '';
       connection.textContent = T(connected ? 'GigaChat подключён на этом устройстве.' : 'Подключите личный ключ, чтобы запросить объяснение у GigaChat.');
     }
 
@@ -190,12 +200,12 @@
       controls();
     }
 
-    showPage(0);
+    if (setupOnly) controls(); else showPage(0);
     const result = await call('status');
     if (!active || !dialog.open || pending) return;
     connected = Boolean(result.connected);
     canRemove = connected || result.error === 'storage';
     if (result.error) status.textContent = T(errors[result.error] || 'Тренировочный тест недоступен.');
     controls();
-  });
+  }
 })();
