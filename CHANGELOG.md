@@ -18,6 +18,11 @@
 - **Android и уведомления.** Улучшены выбор и загрузка личных файлов на Android, убраны повторяющиеся заголовки уведомлений на компьютере и телефоне.
 - **Требования для Mac.** Сборки на Electron 45 требуют macOS 13 или новее. [Примечания Electron о совместимости](https://www.electronjs.org/blog/electron-44-0#removed-macos-12-support)
 
+## 1.3.0-rc.1 — 2026-12-11 (release candidate)
+
+- First release candidate for the 1.3.0 features listed above. Android supports updating from beta.9 to the release candidate.
+- Первый кандидат в релиз с функциями 1.3.0, перечисленными выше. Android поддерживает обновление с beta.9 до кандидата.
+
 ## 1.3.0-beta.9 — 2026-12-11 (pre-release)
 
 **English**
