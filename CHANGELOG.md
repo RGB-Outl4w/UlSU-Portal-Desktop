@@ -1,5 +1,10 @@
 # Changelog / История изменений
 
+## Unreleased / Ещё не выпущено
+
+- The practice quiz animates on open and close, and About has a Back button that returns to the previous tab.
+- Тренировочный тест плавно открывается и закрывается. В разделе «О приложении» появилась кнопка возврата на предыдущую вкладку.
+
 ## 1.3.0-beta.9 — 2026-12-11 (pre-release)
 
 **English**

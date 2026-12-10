@@ -42,7 +42,12 @@
     dialog.addEventListener('close', () => {
       active = false;
       if (pending) call('cancel');
-      dialog.replaceChildren();
+      const password = body.querySelector('input[type="password"]');
+      if (password) password.value = '';
+      // Keep the closing dialog's contents in place until the top-layer transition ends.
+      Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(() => {
+        if (!dialog.open && dialog.firstChild === title) dialog.replaceChildren();
+      });
       trigger?.focus();
     }, { once: true });
     const { pages } = setupOnly ? { pages: [] } : await call('quiz', { lang: LANG });

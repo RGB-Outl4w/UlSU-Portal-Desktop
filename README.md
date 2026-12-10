@@ -54,7 +54,7 @@ Real screenshots of the app. Names, the group and the avatar are replaced with s
 
 ## Install
 
-Download from the **[latest release](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**:
+Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**. Beta builds are listed under [Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases).
 
 | Your device | File |
 |---|---|
@@ -127,7 +127,7 @@ Enable either in Settings. Reminders cover actionable deadlines in the next 24 h
 
 ## Privacy
 
-Everything stays on your computer. No analytics, no telemetry, and nothing about you is collected. The app talks to portal.ulsu.ru and to sites you open yourself. It also makes two plain reads that carry no personal data: GitHub's latest release number (every 6 hours) and the developer's public announcement list on Supabase. Both can be turned off in Settings. Problem reports from About, and error reports if you switch them on, go to the developer without any personal data. Read the full [Privacy Policy](PRIVACY.md).
+The app keeps its portal cache on your device. Settings control update checks, developer announcements, and automatic error reports. You can also send a problem report from About. If you connect a personal GigaChat key and ask for quiz help, the app sends the previewed prompt directly to Sber. Moodle handles your selections and typed answers. See the [Privacy Policy](PRIVACY.md) for what each service receives.
 
 ## Disclaimer
 
