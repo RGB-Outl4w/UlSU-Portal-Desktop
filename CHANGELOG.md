@@ -1,13 +1,20 @@
 # Changelog / История изменений
 
-## Unreleased / Ещё не выпущено
+## 1.3.0-beta.8 — 2026-12-10 (pre-release)
 
+**English**
 - Study Assistant extraction keeps labeled PDF text boxes separate and rejoins some words split across lines within a label.
-- При извлечении текста из PDF ИИ-помощник разделяет подписи в текстовых блоках и соединяет слова, разорванные переносом внутри подписи.
+- Added a document-loading animation and Study Assistant panel transitions that respect reduced-motion settings.
 - Added an offline practice quiz and optional GigaChat suggestions using a personal API key, with setup instructions in the app.
-- Добавлен тренировочный тест с офлайн-проверкой и подсказками GigaChat по личному ключу API. Инструкция по подключению доступна в приложении.
 - Added an opt-in quiz assistant to Moodle attempt windows on desktop and Android. Preview one supported question, then request a GigaChat suggestion using your personal key. Moodle's controls remain manual.
+- The draggable quiz launcher uses the app's accent color, chooses contrasting text, and gives feedback when pressed or dragged.
+
+**Русский**
+- При извлечении текста из PDF ИИ-помощник разделяет подписи в текстовых блоках и соединяет слова, разорванные переносом внутри подписи.
+- Добавлены анимация загрузки документов и переходы в ИИ-помощнике с учётом настройки уменьшенного движения.
+- Добавлен тренировочный тест с офлайн-проверкой и подсказками GigaChat по личному ключу API. Инструкция по подключению доступна в приложении.
 - В окнах прохождения тестов Moodle на компьютере и Android доступен помощник. Перед запросом к GigaChat по личному ключу можно проверить текст одного поддерживаемого вопроса. Управление тестом остаётся ручным.
+- Перетаскиваемая кнопка помощника использует выбранный цвет приложения, подбирает контрастный цвет текста и реагирует на нажатие и перетаскивание.
 
 ## 1.3.0-beta.7 — 2026-12-10 (pre-release)
 
