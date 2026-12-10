@@ -295,6 +295,11 @@ const Study = (() => {
         if (item.restricted) fail('RESTRICTED');
         result = (key && (cache.get(key) || previous.get(key))) || await extract(item, readMaterial, signal, translate);
         check(signal);
+        if (result.text?.includes('\u00ad')) {
+          // A discretionary hyphen marks a word that can continue on the next line.
+          const text = result.text.replace(/(?<=\p{L})\u00ad[ \t]*\r?\n[ \t]*(?=\p{L})/gu, '').replace(/\u00ad/g, '');
+          result = { ...result, text };
+        }
         if (result.text) {
           if (result.text.length > maxItemText) fail('LIMIT');
           if (total + result.text.length > budget) fail('BUDGET');

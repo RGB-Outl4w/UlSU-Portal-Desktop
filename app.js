@@ -341,9 +341,12 @@ function search(placeholder, state) {
 // Forms read the choice from the button's .value, as from a <select>.
 function select(options, value, onchange) {
   const [first, name] = options.find(([v]) => v === value) || options[0] || ['', ''];
-  const btn = h('button', { type: 'button', class: 'select', 'aria-haspopup': 'menu', onclick: () => {
-    const r = btn.getBoundingClientRect();
-    ctxMenu({ clientX: r.left, clientY: r.bottom + 4, width: r.width }, options.map(([v, label]) => [label, v === btn.value ? 'check' : null, () => {
+  const btn = h('button', { type: 'button', class: 'select', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: (event) => {
+    // The target tells light dismissal that this button belongs to the open popover.
+    event.preventDefault();
+    const menu = btn.popoverTargetElement;
+    if (menu?.matches(':popover-open')) return menu.hidePopover();
+    ctxMenu({ anchor: btn }, options.map(([v, label]) => [label, v === btn.value ? 'check' : null, () => {
       if (v === btn.value) return;
       btn.value = v;
       btn.textContent = label;
@@ -1874,7 +1877,9 @@ function parsePeople(doc) {
 
 // Small menu at the pointer (right click, or long press on a phone). items: [label, icon, run, danger].
 function ctxMenu(e, items) {
-  document.getElementById('ctx')?.remove();
+  const old = document.getElementById('ctx');
+  if (old?.matches(':popover-open')) old.hidePopover();
+  old?.remove();
   const menu = h('div', { id: 'ctx', popover: 'auto', role: 'menu', onkeydown: (ev) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
     if (!step) return;
@@ -1883,14 +1888,47 @@ function ctxMenu(e, items) {
     all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus();
   } }, items.map(([label, ic, run, danger]) =>
     h('button', { role: 'menuitem', class: danger ? 'danger' : null, onclick: () => { menu.hidePopover(); run(); } }, ic ? icon(ic) : h('span', { class: 'i' }), label)));
-  if (e.width) menu.style.minWidth = `${e.width}px`;
   ([...document.querySelectorAll('dialog[open]')].at(-1) || document.body).append(menu); // outside an open dialog it can't be clicked
+  const anchor = e.anchor;
+  if (anchor) anchor.popoverTargetElement = menu;
   menu.showPopover();
-  const left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8);
-  const top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8);
-  menu.style.left = `${left}px`;
-  menu.style.top = `${top}px`;
-  menu.style.transformOrigin = `${e.clientX - left}px ${e.clientY - top}px`; // opens out of the pointer
+  if (anchor) {
+    anchor.setAttribute('aria-expanded', 'true');
+    const tracking = new AbortController();
+    const position = (event) => {
+      if (!menu.matches(':popover-open')) return tracking.abort();
+      const scroller = event?.target;
+      if (scroller instanceof Element && !scroller.contains(anchor)) return;
+      const rect = anchor.getBoundingClientRect();
+      const clip = scroller instanceof Element ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      if (rect.bottom <= clip.top || rect.top >= clip.bottom) return menu.hidePopover();
+      menu.style.minWidth = `${Math.min(rect.width, innerWidth - 16)}px`;
+      menu.style.maxWidth = 'calc(100vw - 16px)';
+      const above = rect.top - 12;
+      const below = innerHeight - rect.bottom - 12;
+      const opensBelow = menu.scrollHeight + 2 <= below || below >= above;
+      menu.style.maxHeight = `${Math.max(0, Math.min(340, opensBelow ? below : above))}px`;
+      menu.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8))}px`;
+      menu.style.top = `${opensBelow ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4}px`;
+      menu.style.transformOrigin = opensBelow ? 'top left' : 'bottom left';
+    };
+    window.addEventListener('scroll', position, { capture: true, signal: tracking.signal });
+    window.addEventListener('resize', position, { signal: tracking.signal });
+    menu.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'closed') {
+        tracking.abort();
+        anchor.setAttribute('aria-expanded', 'false');
+        if (anchor.popoverTargetElement === menu) anchor.popoverTargetElement = null;
+      }
+    });
+    position();
+  } else {
+    const left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8);
+    const top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.style.transformOrigin = `${e.clientX - left}px ${e.clientY - top}px`; // opens out of the pointer
+  }
   menu.addEventListener('toggle', (ev) => { if (ev.newState === 'closed') setTimeout(() => menu.remove(), 200); });
   menu.children[Math.max(items.findIndex(([, ic]) => ic === 'check'), 0)]?.focus();
 }

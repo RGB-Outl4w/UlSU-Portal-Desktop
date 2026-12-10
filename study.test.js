@@ -49,6 +49,10 @@ app.whenReady().then(async () => {
         page, resource, restricted, { type: 'quiz', name: 'Test' }, { type: 'label', content: '<p>Тема</p>' },
       ] };
       const selected = Study.sectionItems(section, (key) => key);
+      const softWrap = await Study.collect([{
+        type: 'label', name: 'Wrapped text',
+        content: '<p>количественн&shy;<br>ые</p><p>упорядоченн<br>ые</p><p>северо-<br>западный</p>',
+      }], { budget: 5000 });
       const markup = '<main role="main"><div class="box generalbox"><p>Привет &amp; мир</p><script>hidden secret</script><form>private<input value="MAX"></form><a href="/?sesskey=private">ссылка</a></div></main>';
       const failures = await Study.collect([page, restricted, resource], {
         read: async (url) => {
@@ -121,6 +125,7 @@ app.whenReady().then(async () => {
         .then(() => '', (e) => e.message);
       return {
         selected: selected.map((item) => item.type),
+        softWrap: softWrap[0].text,
         grouping: Study.topics(selected).map((g) => g.items.length),
         numberedTopics: Study.topics([
           page, { ...resource, name: 'Тема 1.1 — конспект' },
@@ -156,6 +161,7 @@ app.whenReady().then(async () => {
       };
     })()`);
     assert.deepEqual(result.selected, ['summary', 'page', 'resource', 'page', 'label']);
+    assert.equal(result.softWrap, 'количественные\n\nупорядоченн\nые\n\nсеверо-\nзападный');
     assert.deepEqual(result.grouping, [2, 1]);
     assert.deepEqual(result.numberedTopics, [
       ['1.1 Базы данных', 'Тема 1.1 — конспект'],
@@ -333,6 +339,33 @@ app.whenReady().then(async () => {
       assert.ok(layout.height >= 100, JSON.stringify(layout));
       assert.equal(layout.fits, true);
     }
+
+    win.setContentSize(390, 650);
+    await win.webContents.executeJavaScript(`(() => {
+      document.querySelector('.study-section-action button').click();
+      document.querySelector('#study-template').scrollIntoView({ block: 'end' });
+    })()`);
+    const openerPosition = () => win.webContents.executeJavaScript(`(() => {
+      const r = document.querySelector('#study-template').getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    })()`);
+    const clickOpener = async () => {
+      const point = await openerPosition();
+      await debuggerClient.sendCommand('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', button: 'left', clickCount: 1 });
+      await debuggerClient.sendCommand('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', button: 'left', clickCount: 1 });
+    };
+    await clickOpener();
+    const menuTop = () => win.webContents.executeJavaScript("parseFloat(document.querySelector('#ctx:popover-open').style.top)");
+    const before = { opener: (await openerPosition()).y, menu: await menuTop() };
+    await win.webContents.executeJavaScript(`(async () => {
+      document.querySelector('.study-body').scrollTop += 24;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    })()`);
+    const after = { opener: (await openerPosition()).y, menu: await menuTop() };
+    assert.ok(after.opener < before.opener, 'the study panel should scroll');
+    assert.equal(Math.round(after.menu - before.menu), after.opener - before.opener, 'menu should follow its opener on scroll');
+    await clickOpener();
+    assert.equal(await win.webContents.executeJavaScript("document.querySelector('#ctx:popover-open') === null"), true, 'second tap closes the menu');
     console.log('Study Assistant tests passed');
     app.exit(0);
   } catch (e) {
