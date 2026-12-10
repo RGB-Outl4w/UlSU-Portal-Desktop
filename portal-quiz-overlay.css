@@ -11,6 +11,15 @@
 @media (prefers-color-scheme: dark) {
   :host { --surface: #222630; --quiet: #282e39; --text: #f0f3f8; --muted: #bac5d8; --line: #424a5a; --accent: #3866bf; }
 }
+:host(.portal-quiz) { --accent: #136b59; }
+:host(.portal-quiz) #lab-result { border-inline-start: 3px solid var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  :host(.portal-quiz) #lab-panel:not([hidden]) { animation: quiz-panel-in 150ms ease-out; }
+  @keyframes quiz-panel-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
 button:disabled { opacity: .65; cursor: default; }

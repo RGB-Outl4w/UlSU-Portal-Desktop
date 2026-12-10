@@ -20,6 +20,8 @@ const EN = {
   'Откройте Sber Studio в браузере и войдите через Сбер ID.': 'Open Sber Studio in your browser and sign in with Sber ID.',
   'Создайте проект GigaChat API для физлица и проверьте, что Scope указан как GIGACHAT_API_PERS. Использование учитывается на вашем тарифе.': 'Create a personal GigaChat API project and check that its scope is GIGACHAT_API_PERS. Usage counts against your plan.',
   'В проекте откройте «Настройки API» → «Получить ключ». Скопируйте Authorization Key и вставьте его ниже.': 'In the project, open API settings → Get key. Copy the Authorization Key and paste it below.',
+  'Сбер показывает Authorization Key только один раз. Если хотите подключить другое устройство, сохраните ключ в менеджере паролей, прежде чем закрыть окно Сбера.': 'Sber shows the Authorization Key only once. To connect another device, save it in your password manager before closing the Sber window.',
+  'Начните тест в Moodle, затем откройте кнопку AI для подсказки к текущему вопросу.': 'Start the quiz in Moodle, then open the AI button for help with the current question.',
   'Открыть Sber Studio': 'Open Sber Studio',
   'Инструкция Сбера': 'Sber setup guide',
   'Проверить ключ и подключить': 'Test key and connect',

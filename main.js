@@ -9,6 +9,7 @@ const path = require('path');
 const { pathToFileURL } = require('node:url');
 const StudySource = require('./study-source');
 const { createGigaChat } = require('./gigachat');
+const { createPortalQuizWindows } = require('./portal-quiz-window');
 const QUIZ_FIXTURE = !app.isPackaged && process.argv.includes('--quiz-fixture');
 const MOODLE_LAB = !app.isPackaged && process.argv.includes('--moodle-lab');
 const LOCAL_QUIZ = QUIZ_FIXTURE || MOODLE_LAB;
@@ -32,6 +33,7 @@ const POLL_MS = 3 * 60 * 1000;   // unread check + keepalive interval; tune from
 const LOGIN_ARGS = app.isPackaged ? ['--hidden'] : [app.getAppPath(), '--hidden'];
 
 let ses, mainWin, tray, sesskey, userid, loginPromise, quitting = false, lastOk = Date.now();
+let portalQuizWindows;
 let declined = false; // the user closed the sign-in window: background reads must not reopen it
 let seen = null; // newest notification/message ids already known, so only new ones toast
 
@@ -681,8 +683,12 @@ function guardOffline(win) {
 // A link opening a new window may turn out to be a download, which would leave a blank window behind.
 // So a new window shows only once it has a page; on a download it stays hidden (see will-download).
 function quietPopups(win) {
-  win.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { show: false, autoHideMenuBar: true } }));
+  win.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: {
+    show: false, autoHideMenuBar: true,
+    ...(portalQuizWindows && { webPreferences: { preload: portalQuizWindows.preload, contextIsolation: true, sandbox: true } }),
+  } }));
   win.webContents.on('did-create-window', (child) => {
+    portalQuizWindows?.attach(child);
     quietPopups(child);
     guardOffline(child);
     child.webContents.once('did-finish-load', () => child.show());
@@ -691,7 +697,10 @@ function quietPopups(win) {
 
 function open(url) {
   if (!url.startsWith(BASE)) return shell.openExternal(url);
-  const win = new BrowserWindow({ width: 1200, height: 850, autoHideMenuBar: true, webPreferences: { partition: PARTITION, plugins: true } });
+  const win = new BrowserWindow({ width: 1200, height: 850, autoHideMenuBar: true, webPreferences: {
+    partition: PARTITION, plugins: true, preload: portalQuizWindows?.preload, contextIsolation: true, sandbox: true,
+  } });
+  portalQuizWindows?.attach(win);
   guardOffline(win);
   quietPopups(win);
   win.loadURL(url);
@@ -797,6 +806,7 @@ app.whenReady().then(() => {
     }
   };
   const gigaChat = createGigaChat({
+    portalQuiz: !LOCAL_QUIZ,
     writtenQuestion: QUIZ_FIXTURE ? 'Explain when to add an index.' : undefined,
     extraPages: MOODLE_LAB ? require('./test-fixtures/moodle-lab/extra-questions.json') : undefined,
     read: () => {
@@ -816,9 +826,12 @@ app.whenReady().then(() => {
       fs.rmSync(pendingGigaKeyFile, { force: true });
     },
   });
+  if (!LOCAL_QUIZ) portalQuizWindows = createPortalQuizWindows(ipcMain, gigaChat, () => lang);
   ipcMain.handle('gigaChat', (event, action, args) => {
     const frame = event.senderFrame;
-    if (event.sender !== mainWin?.webContents || !frame || frame.parent) return { error: 'unsupported' };
+    if (event.sender !== mainWin?.webContents || !frame || frame.parent || action === 'reviewPortal') {
+      return { error: 'unsupported' };
+    }
     if (MOODLE_LAB) {
       if (!URL.canParse(frame.url)) return { error: 'unsupported' };
       const url = new URL(frame.url);
@@ -828,7 +841,7 @@ app.whenReady().then(() => {
       }
     } else if (frame.url !== gigaClientUrl) return { error: 'unsupported' };
     if (QUIZ_FIXTURE && !['quiz', 'status', 'review', 'reviewWritten', 'cancel'].includes(action)) return { error: 'unsupported' };
-    return gigaChat(action, args ?? {});
+    return gigaChat(action, { ...args, owner: undefined });
   });
   // Only reads are cached; writes (mark read, send, toggle) always hit the network.
   ipcMain.handle('ajax', (_e, m, a, mode) => (/_get_/.test(m) ? cached(['ajax', m, a], () => ajax(m, a), mode)

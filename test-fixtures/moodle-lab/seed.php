@@ -116,8 +116,8 @@ $assetdir = $CFG->dirroot . '/ulportal-quiz-lab';
 if (!is_dir($assetdir)) {
     mkdir($assetdir);
 }
-foreach (['overlay.js', 'overlay.css'] as $asset) {
-    if (!copy(__DIR__ . '/' . $asset, $assetdir . '/' . $asset)) {
+foreach (['overlay.js' => 'overlay.js', '../../portal-quiz-overlay.css' => 'overlay.css'] as $source => $asset) {
+    if (!copy(__DIR__ . '/' . $source, $assetdir . '/' . $asset)) {
         throw new RuntimeException('Could not copy the overlay asset.');
     }
 }
