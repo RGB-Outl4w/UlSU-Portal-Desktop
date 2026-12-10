@@ -95,7 +95,9 @@ In **Courses**, open **AI Study Assistant** from a course, section, material row
 
 The app reads Moodle pages and printable books, section descriptions and labels, selectable PDF text, DOCX and PPTX. Prompts assign IDs to readable sources for citation and list any selected materials that were skipped or only partly read. Scanned PDFs, videos, and legacy DOC/PPT need a separate text source. The portal may mark fetched material as viewed. Extraction uses the current session and takes place on your device. Closing the dialog clears the extracted text, and sending a prompt to any external service is your choice.
 
-### Practice quiz and GigaChat (unreleased)
+### Quiz assistant and GigaChat (unreleased)
+
+In **Courses**, open a Moodle quiz and start the attempt yourself. Open the floating **AI** button, check the question and choices in the request preview, and select **Ask GigaChat**. The first version supports pages with one visible single-choice, multiple-choice, or true/false question. Review other question types manually. GigaChat shows its suggestion in the assistant panel. Answering, moving between pages, and submitting remain in Moodle. Use the assistant where your course permits AI assistance and you can share the displayed text.
 
 Open **Settings → Practice quiz**. If the portal sign-in window opens, close it to reach Settings. The two built-in database questions are a test bench for the assistant. **Check offline** works without a university session, internet connection, or AI account.
 
@@ -103,7 +105,7 @@ To also get GigaChat suggestions using your own personal quota:
 
 1. Open [Sber Studio](https://developers.sber.ru/studio/workspaces/my-space/get/gigachat-api) and sign in with Sber ID in your browser.
 2. Select **Создать проект** (Create project) → **AI-модели** (AI models) → **GigaChat API**, name your project, and accept Sber's terms. Check that the **Scope** is `GIGACHAT_API_PERS` and review the current personal Freemium terms. [Sber's project setup guide](https://developers.sber.ru/docs/ru/gigachat/quickstart/ind-create-project)
-3. In the project, select **Настройки API** (API settings) → **Получить ключ** (Get key). Copy the **Authorization Key**. Keep it private. Sber shows it once and offers a replacement if you lose it. [Sber's key guide](https://developers.sber.ru/docs/ru/gigachat/quickstart/ind-using-api#poluchenie-klyucha-avtorizatsii)
+3. In the project, select **Настройки API** (API settings) → **Получить ключ** (Get key). **Sber shows the Authorization Key only once.** Save it in your password manager before closing the window if you plan to connect another device. If you lose it, generate a replacement in Sber Studio. [Sber's key guide](https://developers.sber.ru/docs/ru/gigachain/tools/js/gigachat)
 4. In the app, expand **Set up GigaChat**, paste the key, and select **Test key and connect**. The test checks access without sending a question. Then review **What will be sent to GigaChat** and select **Ask GigaChat** to send the built-in question and see the suggestion.
 
 The app encrypts the key on this device. **Disconnect GigaChat** removes it from the app. You can rotate it in Sber Studio. If access is rejected, check the project scope and that you copied the Authorization Key. If you hit the provider's limit, check usage in Sber Studio or continue offline. Each suggestion uses one short request with up to 80 output tokens. If the reply does not match the answer choices, the app shows the reply as text. It shows total token usage when GigaChat reports it. Revisiting a question in the open quiz reuses its reply. Only the built-in practice questions and answer options can be submitted from this screen. The project has no shared API key or provider bill.

@@ -19,7 +19,7 @@ The Chromium extension runs one content script inside Moodle and combines topic 
 
 Implementation order: wire contextual actions and the bilingual editor into `app.js`, `index.html`, `app.css`, and `i18n.js`. Extract through `study.js` using the existing structured course model and `parse.js` text conversion. Keep privileged requests bounded and uncached through `study-source.js`, Electron's preload and main process, and the Android bridge and plugin. Stage identical extraction assets in both build paths and test selection, parsers, cancellation, and fallbacks before proposing a release.
 
-Defer OCR, transcripts, advanced collections, additional export formats and provider shortcuts. Treat direct AI API calls or local-model inference as separately scoped, opt-in proposals with their own privacy and platform review. Cut a release version only on the release PR, then tag and verify the four draft artifacts using the existing release workflow.
+Defer OCR, transcripts, advanced collections, and additional export formats. The optional GigaChat quiz pilot uses a personal API key and a per-question preview on desktop and Android. Verify the signed-in flow on both platforms before assigning the pilot to a release. Attempt controls and broader AI integrations are separate follow-ups. Cut a release version only on the release PR, then tag and verify the four draft artifacts using the existing release workflow.
 
 ---
 
