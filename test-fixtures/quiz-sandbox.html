@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Quiz Assistant sandbox</title>
+  <link rel="stylesheet" href="../app.css">
+  <style>
+    body { display: block; overflow: auto; background: var(--layer); }
+    main { max-width: 720px; margin: auto; padding: 28px 16px; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .sandbox-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+    .que, #review > section { margin-block: 12px; padding: 16px; }
+    .que h2, #review h2 { font-size: 16px; margin: 0 0 8px; }
+    .answer label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+    #review ul { padding-left: 20px; }
+    #review li { padding: 4px; }
+    #review .suggested { background: var(--accent-soft); border-radius: var(--r-sm); }
+    textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--text); font: inherit; }
+  </style>
+  <script defer src="../i18n.js"></script>
+  <script defer src="../study.js"></script>
+  <script defer src="quiz-sandbox.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Quiz Assistant sandbox</h1>
+    <p class="sub">A local practice quiz with synthetic questions and scripted suggestions.</p>
+    <button id="start" type="button" class="btn">Begin practice quiz</button>
+    <section id="attempt" aria-label="Practice attempt" hidden>
+      <p id="page-number" class="sub"></p>
+      <div class="quiz-page">
+        <section class="que multichoice card" id="fixture-question-key">
+          <h2 class="qtext">Which attribute uniquely identifies a row?</h2>
+          <div class="answer">
+            <label><input id="fixture-index" name="key" type="radio" value="index"> Secondary index</label>
+            <label><input id="fixture-primary-key" name="key" type="radio" value="primary-key"> Primary key</label>
+            <label><input id="fixture-foreign-key" name="key" type="radio" value="foreign-key"> Foreign key</label>
+          </div>
+        </section>
+      </div>
+      <div class="quiz-page" hidden>
+        <section class="que multichoice card" id="fixture-question-operations">
+          <h2 class="qtext">Which are relational database operations?</h2>
+          <div class="answer">
+            <label><input id="fixture-select" type="checkbox" value="select"> SELECT</label>
+            <label><input id="fixture-reboot" type="checkbox" value="reboot"> Reboot</label>
+            <label><input id="fixture-join" type="checkbox" value="join"> JOIN</label>
+          </div>
+        </section>
+        <section class="que essay card" id="fixture-question-written">
+          <h2 class="qtext">Written response</h2>
+          <label>Explain when to add an index.<textarea rows="3"></textarea></label>
+        </section>
+      </div>
+      <div class="sandbox-actions">
+        <button id="previous" type="button" class="tool-btn">Previous page</button>
+        <button id="next" type="button" class="tool-btn">Next page</button>
+        <button id="review-page" type="button" class="btn" hidden>Review this page</button>
+        <button id="stop" type="button" class="tool-btn" hidden>Stop review</button>
+      </div>
+    </section>
+    <p id="status" role="status" class="sub"></p>
+    <div id="review" aria-label="Suggestions"></div>
+    <details id="prompt-preview" hidden>
+      <summary>Study prompt</summary>
+      <textarea id="prompt" rows="9" readonly aria-label="Study prompt"></textarea>
+    </details>
+  </main>
+</body>
+</html>
