@@ -15,6 +15,7 @@ if ($CFG->wwwroot !== 'http://127.0.0.1:39170' || get_site()->shortname !== 'Qui
 }
 
 require_once $CFG->dirroot . '/lib/testing/generator/lib.php';
+require_once $CFG->dirroot . '/course/lib.php';
 require_once $CFG->dirroot . '/mod/quiz/locallib.php';
 
 $studentpassword = getenv('ULPORTAL_LAB_STUDENT_PASSWORD');
@@ -101,6 +102,15 @@ if ($DB->count_records('quiz_slots', ['quizid' => $quiz->id]) < count($pages)) {
 }
 \mod_quiz\quiz_settings::create($quiz->id)->get_grade_calculator()->recompute_quiz_sumgrades();
 $cm = get_coursemodule_from_instance('quiz', $quiz->id, $course->id, false, MUST_EXIST);
+
+// Earlier versions of the fixture seeded a second, two-question quiz in this lab course.
+$legacyquiz = $DB->get_record('quiz', ['course' => $course->id, 'name' => 'Database fundamentals']);
+if ($legacyquiz) {
+    $legacycm = get_coursemodule_from_instance('quiz', $legacyquiz->id, $course->id);
+    if ($legacycm && $legacycm->visible) {
+        set_coursemodule_visible($legacycm->id, 0);
+    }
+}
 
 $assetdir = $CFG->dirroot . '/ulportal-quiz-lab';
 if (!is_dir($assetdir)) {
