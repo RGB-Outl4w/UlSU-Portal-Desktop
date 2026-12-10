@@ -1,0 +1,9 @@
+[
+  {
+    "type": "truefalse",
+    "question": "A primary key uniquely identifies a table row.",
+    "options": ["True", "False"],
+    "answer": [0],
+    "explanation": "A primary key uniquely identifies each row in the table."
+  }
+]
