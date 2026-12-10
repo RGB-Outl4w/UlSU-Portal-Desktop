@@ -10,6 +10,7 @@
     tls: 'Не удалось проверить сертификат GigaChat. Проверьте дату устройства и версию приложения.',
     network: 'Не удалось связаться с GigaChat. Проверьте подключение и повторите попытку.',
     response: 'Ответ GigaChat не удалось обработать. Повторите попытку или проверьте ответ офлайн.',
+    rejected: 'GigaChat отклонил запрос (HTTP {0}).',
     storage: 'Не удалось использовать защищённое хранилище. Удалите сохранённый ключ и попробуйте подключить его снова.',
     busy: 'Дождитесь завершения предыдущего запроса.',
     disconnected: 'Сначала подключите GigaChat.',
@@ -50,6 +51,7 @@
     let connected = false;
     let canRemove = false;
     const selected = pages.map(() => new Set());
+    const suggestions = new Map();
     const pageStatus = h('p', { class: 'sub', role: 'status' });
     const questions = h('fieldset', { class: 'practice-question' });
     const localReview = h('div', { role: 'status', class: 'practice-result' });
@@ -63,6 +65,7 @@
       const result = await run('disconnect');
       if (!result || result.error) return;
       connected = canRemove = false;
+      suggestions.clear();
       modelReview.replaceChildren();
       status.textContent = T('GigaChat отключён.');
       controls();
@@ -74,6 +77,8 @@
       const result = await run('connect', { key: value }, 'Подключение к GigaChat…');
       if (!result || result.error) return;
       connected = canRemove = result.connected;
+      suggestions.clear();
+      modelReview.replaceChildren();
       status.textContent = T('GigaChat готов к работе.');
       controls();
     } }, h('label', { class: 'study-field' }, 'Authorization Key', key),
@@ -90,7 +95,9 @@
       modelReview.replaceChildren();
       const result = await run('review', { lang: LANG, page: pageIndex }, 'Запрос к GigaChat…');
       if (!result || result.error) return;
+      suggestions.set(pageIndex, result);
       renderResult(modelReview, 'Предложение GigaChat', result.choices, result.explanation);
+      controls();
     }, 'btn giga-button');
     const stop = button('Остановить запрос', () => call('cancel'));
     const setup = h('details', { class: 'giga-setup' }, h('summary', {}, T('Как подключить GigaChat')),
@@ -114,13 +121,13 @@
       const page = pages[pageIndex];
       container.replaceChildren(h('strong', {}, T(heading)), choices.length
         ? h('ul', {}, choices.map((index) => h('li', {}, page.options[index])))
-        : node('GigaChat не выбрал вариант.'), h('p', {}, explanation));
+        : node('GigaChat не выбрал вариант.'), explanation ? h('p', {}, explanation) : null);
     }
 
     function controls() {
       previous.disabled = pending || pageIndex === 0;
       next.disabled = pending || pageIndex === pages.length - 1;
-      ask.disabled = pending || !connected;
+      ask.disabled = pending || !connected || suggestions.has(pageIndex);
       key.disabled = connect.disabled = disconnect.disabled = pending;
       disconnect.hidden = !canRemove;
       stop.hidden = !pending;
@@ -137,7 +144,7 @@
       const result = await call(action, data);
       if (!active || !dialog.open) return undefined;
       pending = false;
-      status.textContent = result.error ? T(errors[result.error] || 'Тренировочный тест недоступен.') : '';
+      status.textContent = result.error ? T(errors[result.error] || 'Тренировочный тест недоступен.', result.status) : '';
       controls();
       return result;
     }
@@ -163,6 +170,8 @@
         })));
       localReview.replaceChildren();
       modelReview.replaceChildren();
+      const saved = suggestions.get(pageIndex);
+      if (saved) renderResult(modelReview, 'Предложение GigaChat', saved.choices, saved.explanation);
       status.textContent = '';
       controls();
     }

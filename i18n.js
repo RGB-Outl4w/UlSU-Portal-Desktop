@@ -42,6 +42,7 @@ const EN = {
   'Не удалось проверить сертификат GigaChat. Проверьте дату устройства и версию приложения.': 'Could not verify the GigaChat certificate. Check the device date and app version.',
   'Не удалось связаться с GigaChat. Проверьте подключение и повторите попытку.': 'Could not reach GigaChat. Check your connection and try again.',
   'Ответ GigaChat не удалось обработать. Повторите попытку или проверьте ответ офлайн.': 'Could not process the GigaChat reply. Try again or check your answer offline.',
+  'GigaChat отклонил запрос (HTTP {0}).': 'GigaChat rejected the request (HTTP {0}).',
   'Не удалось использовать защищённое хранилище. Удалите сохранённый ключ и попробуйте подключить его снова.': 'Secure storage could not be used. Remove the saved key and try connecting again.',
   'Дождитесь завершения предыдущего запроса.': 'Wait for the previous request to finish.',
   'Сначала подключите GigaChat.': 'Connect GigaChat first.',

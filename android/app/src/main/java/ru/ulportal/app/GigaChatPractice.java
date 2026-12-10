@@ -77,7 +77,8 @@ public class GigaChatPractice extends Plugin {
                 int status = error.status;
                 if (status == 401 || status == 403) token = null;
                 response = result("error", status == 401 || status == 403 ? "auth"
-                    : status == 402 || status == 429 ? "quota" : status < 500 ? "response" : "network");
+                    : status == 402 || status == 429 ? "quota" : status < 500 ? "rejected" : "network");
+                if ("rejected".equals(response.getString("error"))) response.put("status", status);
             } catch (SSLException error) {
                 response = result("error", "tls");
             } catch (IOException error) {
@@ -141,25 +142,32 @@ public class GigaChatPractice extends Plugin {
             rememberToken(auth, accessToken(auth));
         }
         JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
-        JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", 300)
+        JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", quiz.getInt("maxOutputTokens"))
             .put("temperature", 0.1).put("response_format", quiz.getJSONObject("format"))
             .put("messages", new JSONArray().put(message));
         JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
         String content = reply.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
         if (content.length() > 2000) return result("error", "response");
-        JSONObject answer = new JSONObject(content);
-        JSONArray choices = answer.getJSONArray("choices");
-        String explanation = answer.opt("explanation") instanceof String ? answer.getString("explanation") : "";
+        JSONObject answer = new JSONObject(content.trim().replaceFirst("(?is)^```(?:json)?\\s*(.*?)\\s*```$", "$1"));
+        boolean single = page.getJSONArray("answer").length() == 1;
+        Object raw = answer.opt("choices");
+        if (!single && !(raw instanceof JSONArray)) return result("error", "response");
+        JSONArray entries = raw instanceof JSONArray ? (JSONArray) raw : new JSONArray().put(raw);
+        Object explanation = answer.opt("explanation");
         int optionCount = page.getJSONArray("options").length();
-        if (choices.length() > (page.getJSONArray("answer").length() == 1 ? 1 : optionCount)
-            || explanation.trim().isEmpty() || explanation.length() > 1000) return result("error", "response");
-        HashSet<Integer> used = new HashSet<>();
-        for (int i = 0; i < choices.length(); i++) {
-            if (!(choices.get(i) instanceof Integer)) return result("error", "response");
-            int choice = choices.getInt(i);
-            if (choice < 0 || choice >= optionCount || !used.add(choice)) return result("error", "response");
+        if (entries.length() > (single ? 1 : optionCount) || (!answer.isNull("explanation") && !(explanation instanceof String))) {
+            return result("error", "response");
         }
-        return result("choices", choices).put("explanation", explanation);
+        HashSet<Integer> used = new HashSet<>();
+        JSONArray choices = new JSONArray();
+        for (int i = 0; i < entries.length(); i++) {
+            Object value = entries.opt(i);
+            int choice = value instanceof Integer ? (Integer) value
+                : value instanceof String && ((String) value).matches("[0-9]") ? Integer.parseInt((String) value) : -1;
+            if (choice < 0 || choice >= optionCount || !used.add(choice)) return result("error", "response");
+            choices.put(choice);
+        }
+        return result("choices", choices).put("explanation", explanation instanceof String ? ((String) explanation).trim() : "");
     }
 
     private JSONArray pages(String lang) throws IOException, JSONException {

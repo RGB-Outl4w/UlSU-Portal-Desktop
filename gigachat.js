@@ -58,12 +58,16 @@ function suggestion(reply, page) {
   const content = reply?.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || content.length > 2000) return { error: 'response' };
   try {
-    const { choices, explanation } = JSON.parse(content);
-    if (!Array.isArray(choices) || choices.length > (page.answer.length === 1 ? 1 : page.options.length)
+    const json = content.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? content;
+    const { choices: raw, explanation } = JSON.parse(json);
+    const single = page.answer.length === 1;
+    const entries = Array.isArray(raw) ? raw : single ? [raw] : [];
+    const choices = entries.map((value) => typeof value === 'string' && /^\d$/.test(value) ? Number(value) : value);
+    if ((!single && !Array.isArray(raw)) || choices.length > (single ? 1 : page.options.length)
       || new Set(choices).size !== choices.length
       || choices.some((index) => !Number.isInteger(index) || index < 0 || index >= page.options.length)
-      || typeof explanation !== 'string' || !explanation.trim() || explanation.length > 1000) return { error: 'response' };
-    return { choices, explanation };
+      || (explanation != null && typeof explanation !== 'string')) return { error: 'response' };
+    return { choices, explanation: explanation?.trim() || '' };
   } catch { return { error: 'response' }; }
 }
 
@@ -71,7 +75,8 @@ function errorCode(error, signal) {
   if (signal.aborted) return signal.reason?.name === 'TimeoutError' ? 'network' : 'cancelled';
   if (error.status === 401 || error.status === 403) return 'auth';
   if (error.status === 402 || error.status === 429) return 'quota';
-  if (error.code === 'response' || (error.status >= 300 && error.status < 500)) return 'response';
+  if (error.status >= 300 && error.status < 500) return 'rejected';
+  if (error.code === 'response') return 'response';
   if (/CERT|TLS|ISSUER|SELF_SIGNED/.test(error.code || '')) return 'tls';
   return 'network';
 }
@@ -134,14 +139,15 @@ function createGigaChat({ read, save, remove, request = send }) {
         return { connected: true };
       }
       token = authorized;
-      const body = JSON.stringify({ model: quiz.model, max_tokens: 300, temperature: 0.1, response_format: quiz.format,
+      const body = JSON.stringify({ model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1, response_format: quiz.format,
         messages: [{ role: 'user', content: fixture.prompt }] });
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();
       return suggestion(reply, fixture);
     } catch (error) {
       if (error.status === 401 || error.status === 403) token = undefined;
-      return { error: errorCode(error, signal) };
+      const code = errorCode(error, signal);
+      return code === 'rejected' ? { error: code, status: error.status } : { error: code };
     } finally { active = undefined; }
   };
 }

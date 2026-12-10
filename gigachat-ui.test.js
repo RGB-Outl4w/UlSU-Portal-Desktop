@@ -75,9 +75,10 @@ app.whenReady().then(async () => {
       const next = $('.practice-question input').type;
       button('Previous question').click();
       const restored = $('.practice-question input').checked;
+      const reused = button('Ask GigaChat').disabled && $('.giga-result li')?.textContent === modelAnswer;
       button('Disconnect GigaChat').click();
       await wait(() => button('Ask GigaChat').disabled && button('Disconnect GigaChat').hidden);
-      return { local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved, fits, next, restored };
+      return { local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved, fits, next, restored, reused };
     };
     const result = await win.webContents.executeJavaScript(`(${smoke.toString()})()`);
     assert.match(result.local, /Primary key/);
@@ -90,6 +91,7 @@ app.whenReady().then(async () => {
     assert.equal(result.fits, true);
     assert.equal(result.next, 'checkbox');
     assert.equal(result.restored, true);
+    assert.equal(result.reused, true);
     assert.equal(key, undefined);
     assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat']);
     assert.equal(JSON.parse(calls.at(-1).body).messages[0].content, result.prompt);

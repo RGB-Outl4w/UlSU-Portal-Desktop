@@ -1,5 +1,6 @@
 {
   "model": "GigaChat-2",
+  "maxOutputTokens": 80,
   "format": {
     "type": "json_schema",
     "schema": {
@@ -14,7 +15,7 @@
     "strict": true
   },
   "en": {
-    "instruction": "Answer this synthetic database practice question. Give the option numbers in choices and a brief explanation in English. Use an empty choices array if uncertain.",
+    "instruction": "JSON: choices = option numbers ([] if unsure), explanation = one short English sentence.",
     "single": "Choose one option.",
     "multiple": "Choose all valid options.",
     "pages": [
@@ -23,7 +24,7 @@
     ]
   },
   "ru": {
-    "instruction": "Ответь на вымышленный тренировочный вопрос о базах данных. Верни номера вариантов в choices и краткое объяснение на русском. Если сомневаешься, верни пустой массив choices.",
+    "instruction": "JSON: choices — номера вариантов ([] при сомнении), explanation — одна короткая фраза.",
     "single": "Выбери один вариант.",
     "multiple": "Выбери все подходящие варианты.",
     "pages": [

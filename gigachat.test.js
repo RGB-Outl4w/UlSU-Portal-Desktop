@@ -4,7 +4,7 @@ const { createGigaChat } = require('./gigachat');
 
 const key = Buffer.from('personal-client:mock-secret').toString('base64');
 
-function fixture() {
+function fixture(content = '{"choices":[1],"explanation":"Однозначно определяет строку."}') {
   const calls = [];
   let stored;
   const run = createGigaChat({
@@ -15,7 +15,7 @@ function fixture() {
       calls.push({ target, ...options });
       if (target === 'token') return { access_token: 'mock-token', expires_at: Date.now() + 1800000 };
       if (target === 'models') return { data: [{ id: 'GigaChat-2' }] };
-      return { choices: [{ message: { content: '{"choices":[1],"explanation":"Однозначно определяет строку."}' } }] };
+      return { choices: [{ message: { content } }] };
     },
   });
   return { run, calls, stored: () => stored };
@@ -44,8 +44,31 @@ test('only built-in quiz questions reach the model, with the exact request previ
   const result = await run('review', { lang: 'ru', page: 0, prompt: 'private material', selections: [2] });
   const sent = JSON.parse(calls.at(-1).body);
   assert.equal(sent.messages[0].content, pages[0].prompt);
+  assert.equal(sent.max_tokens, 80);
   assert.doesNotMatch(calls.at(-1).body, /private material|mock-secret/);
   assert.deepEqual(result, { choices: [1], explanation: 'Однозначно определяет строку.' });
+});
+
+test('single choice accepts scalar, numeric string and fenced JSON replies', async () => {
+  for (const content of ['{"choices":1}', '{"choices":"1","explanation":null}', '```json\n{"choices":["1"]}\n```']) {
+    const { run } = fixture(content);
+    await run('connect', { key });
+    assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), { choices: [1], explanation: '' });
+  }
+});
+
+test('multi-choice remains strict about count and valid option numbers', async () => {
+  for (const [page, content, expected] of [
+    [1, '{"choices":["0",2]}', { choices: [0, 2], explanation: '' }],
+    [1, '{"choices":[0,"0"]}', { error: 'response' }],
+    [0, '{"choices":[0,1]}', { error: 'response' }],
+    [0, '{"choices":["1.0"]}', { error: 'response' }],
+    [1, '{"choices":[3]}', { error: 'response' }],
+  ]) {
+    const { run } = fixture(content);
+    await run('connect', { key });
+    assert.deepEqual(await run('review', { lang: 'ru', page }), expected);
+  }
 });
 
 test('provider rejection cannot leak provider error text or replace a stored key', async () => {
@@ -57,4 +80,18 @@ test('provider rejection cannot leak provider error text or replace a stored key
   });
   assert.deepEqual(await run('connect', { key: Buffer.from('other:secret').toString('base64') }), { error: 'auth' });
   assert.equal(saved, key);
+});
+
+test('a provider rejection reports only the HTTP status and makes one generation request', async () => {
+  let generationRequests = 0;
+  const run = createGigaChat({
+    read: () => key,
+    request: async (target) => {
+      if (target === 'token') return { access_token: 'mock-token', expires_at: Date.now() + 1800000 };
+      generationRequests++;
+      throw Object.assign(new Error('private provider details'), { status: 422 });
+    },
+  });
+  assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), { error: 'rejected', status: 422 });
+  assert.equal(generationRequests, 1);
 });
