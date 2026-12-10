@@ -21,7 +21,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #6f9aff; outlin
   box-shadow: 0 6px 20px #111f3550; touch-action: none; font-weight: 700;
 }
 :host(.portal-quiz) #lab-toggle {
-  padding: 0; background: transparent; box-shadow: none; cursor: grab; user-select: none; z-index: 1061;
+  padding: 0; background: transparent; box-shadow: none; cursor: grab; user-select: none;
 }
 :host(.portal-quiz) #lab-toggle:focus-visible {
   outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #121a24;
@@ -71,8 +71,17 @@ ul { margin: 4px 0; padding-inline-start: 20px; }
 
 :host(.portal-quiz) #lab-panel {
   display: flex; flex-direction: column; width: min(394px, calc(100vw - 32px)); overflow: hidden;
-  background: var(--surface); color: var(--text); border-radius: 17px;
+  background: var(--surface); color: var(--text); border-radius: 17px; box-sizing: border-box;
+  z-index: 1061;
 }
+:host(.portal-quiz) #lab-panel[data-resized] { max-height: calc(100dvh - 92px); }
+#lab-resize {
+  position: absolute; inset: 0 62px auto; height: 14px; display: grid; place-items: center;
+  cursor: ns-resize; touch-action: none; user-select: none; z-index: 1;
+}
+#lab-resize::before { content: ''; width: 30px; height: 3px; border-radius: 3px; background: var(--muted); opacity: .63; }
+#lab-resize:is(:hover, :focus-visible, [data-dragging])::before { opacity: 1; }
+#lab-resize:focus-visible { outline: 1px solid var(--muted); outline-offset: -2px; border-radius: 4px; }
 :host(.portal-quiz) #lab-panel header {
   position: relative; align-items: center; padding: 14px 14px 14px 18px; flex: none;
   background: linear-gradient(115deg, color-mix(in srgb, var(--quiz-accent) 15%, var(--surface)), var(--surface));

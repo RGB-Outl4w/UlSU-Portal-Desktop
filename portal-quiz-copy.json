@@ -1,5 +1,6 @@
 {
   "en": {
+    "resize": "Resize assistant vertically",
     "singlePrompt": "JSON: choice = one option number (0 if unsure), explanation = one short English sentence using answer text without option numbers.",
     "multiplePrompt": "JSON: choices = all correct option numbers ([] if unsure), explanation = one short English sentence using answer text without option numbers.",
     "matchPrompt": "JSON: choices = one option number per lettered row, in row order (0 if unsure), explanation = one short English sentence using answer text without option numbers.",
@@ -29,6 +30,7 @@
     "tokens": "Tokens reported by GigaChat"
   },
   "ru": {
+    "resize": "Изменить высоту помощника",
     "singlePrompt": "JSON: choice — номер одного варианта (0 при сомнении), explanation — короткая фраза на русском с текстом ответа без номеров.",
     "multiplePrompt": "JSON: choices — номера всех верных вариантов ([] при сомнении), explanation — короткая фраза на русском с текстом ответа без номеров.",
     "matchPrompt": "JSON: choices — по одному номеру варианта для каждой строки с буквой, по порядку строк (0 при сомнении). explanation — короткая фраза на русском с текстом ответов без номеров.",

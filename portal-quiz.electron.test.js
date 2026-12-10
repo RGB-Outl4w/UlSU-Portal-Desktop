@@ -84,10 +84,16 @@ app.whenReady().then(async () => {
     }
     assert.fail('Expected assistant UI did not appear');
   }
-  async function center(id) {
+  async function bounds(id) {
     const { nodeId } = await until(() => node(id));
-    const { model } = await command('DOM.getBoxModel', { nodeId });
-    return { x: (model.border[0] + model.border[4]) / 2, y: (model.border[1] + model.border[5]) / 2 };
+    const { model } = await command('DOM.getBoxModel', { nodeId })
+      .catch((cause) => { throw new Error(`Could not measure #${id}`, { cause }); });
+    const [left, top, , , right, bottom] = model.border;
+    return { left, top, right, bottom };
+  }
+  async function center(id) {
+    const { left, top, right, bottom } = await bounds(id);
+    return { x: (left + right) / 2, y: (top + bottom) / 2 };
   }
   async function launcherStyle(property) {
     const { children } = await until(() => node('lab-toggle'));
@@ -110,7 +116,7 @@ app.whenReady().then(async () => {
   await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start });
   await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...start });
   await until(async () => (await launcherStyle('transform')).startsWith('matrix(0.93,'));
-  const drop = { x: start.x - 125, y: start.y - 115 };
+  const drop = { x: start.x - 445, y: start.y - 115 };
   await command('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...drop });
   await until(async () => (await launcherStyle('transform')).startsWith('matrix(1.08,'));
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...drop });
@@ -135,6 +141,34 @@ app.whenReady().then(async () => {
   await until(async () => (await html('lab-result'))?.includes('A primary key uniquely identifies a row.'));
   assert.equal(reviews.length, 1);
   assert.equal(await contents.executeJavaScript('document.querySelector("#a").checked && !document.querySelector("#b").checked'), true);
+
+  const dockedBottom = await contents.executeJavaScript('document.documentElement.clientHeight - 76');
+  const before = await until(async () => {
+    const box = await bounds('lab-panel');
+    return box.bottom === dockedBottom && box;
+  });
+  const handle = await center('lab-resize');
+  const enlarged = { x: handle.x + 45, y: handle.y - 80 };
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...handle });
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...handle });
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...enlarged });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...enlarged });
+  const grown = await bounds('lab-panel');
+  assert.deepEqual({ ...grown, top: before.top }, before);
+  assert.ok(Math.abs(grown.top - (before.top - 80)) < 1);
+  for (const [key, distance] of [['ArrowUp', 24], ['ArrowDown', 0]]) {
+    await command('Input.dispatchKeyEvent', { type: 'keyDown', key });
+    await command('Input.dispatchKeyEvent', { type: 'keyUp', key });
+    assert.deepEqual(await bounds('lab-panel'), { ...grown, top: grown.top - distance });
+  }
+
+  const moved = { x: drop.x - 70, y: drop.y + 30 };
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...drop });
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...drop });
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...moved });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...moved });
+  assert.deepEqual(await center('lab-toggle'), moved);
+  assert.deepEqual(await bounds('lab-panel'), grown);
   await click('lab-close');
   await until(async () => /^<aside[^>]*\bhidden/.test(await html('lab-panel')));
   await click('lab-toggle');
@@ -151,7 +185,8 @@ app.whenReady().then(async () => {
 
   await win.loadURL(attempt + '&page=1');
   await until(async () => (await html('lab-prompt'))?.includes('A. Alpha'));
-  assert.deepEqual(await center('lab-toggle'), drop);
+  assert.deepEqual(await center('lab-toggle'), moved);
+  await until(async () => (await bounds('lab-panel')).top === grown.top);
   assert.doesNotMatch(await html('lab-prompt'), /Choose\.\.\.|hidden-id/);
   await click('lab-review');
   await until(async () => (await html('lab-result'))?.includes('Beta → Second'));
@@ -181,6 +216,7 @@ app.whenReady().then(async () => {
 
   win.setContentSize(884, 360);
   await click('lab-toggle');
+  await until(async () => (await html('lab-prompt'))?.includes('Primary key'));
   await click('lab-disclose');
   const { nodeId: panelId } = await node('lab-panel');
   const { nodeId: bodyId } = await command('DOM.querySelector', { nodeId: panelId, selector: '.body' });

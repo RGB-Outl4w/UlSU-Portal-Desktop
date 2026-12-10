@@ -11,6 +11,7 @@
   root.innerHTML = `
     <button id="lab-toggle" type="button" aria-controls="lab-panel" aria-expanded="false"><span class="launcher-face" aria-hidden="true">AI</span></button>
     <aside id="lab-panel" aria-labelledby="lab-title" hidden>
+      <div id="lab-resize" role="separator" aria-orientation="horizontal" aria-controls="lab-panel" tabindex="0"></div>
       <header><div><h2 id="lab-title"></h2><p id="lab-provider"></p></div><button id="lab-close" type="button">✕</button></header>
       <div class="body">
         <p id="lab-scope"></p>
@@ -31,6 +32,7 @@
   const $ = (selector) => root.querySelector(selector);
   const toggle = $('#lab-toggle');
   const panel = $('#lab-panel');
+  const grip = $('#lab-resize');
   const ask = $('#lab-review');
   const stop = $('#lab-stop');
   const status = $('#lab-status');
@@ -44,6 +46,7 @@
   let completed = false;
   let openRevision = 0;
   let animation;
+  let preferredHeight = config.height;
   toggle.setAttribute('aria-label', copy.title);
   toggle.title = copy.title;
   toggle.style.setProperty('--launcher-accent', palette.accent);
@@ -53,6 +56,8 @@
   $('#lab-title').textContent = copy.title;
   $('#lab-provider').textContent = copy.provider;
   $('#lab-close').setAttribute('aria-label', copy.close);
+  grip.setAttribute('aria-label', copy.resize);
+  grip.title = copy.resize;
   $('#lab-scope').textContent = copy.scope;
   disclosure.textContent = copy.preview;
   ask.textContent = copy.ask;
@@ -176,21 +181,59 @@
   });
   let drag;
   let moved = false;
-  function dockPanel() {
-    const height = document.documentElement.clientHeight;
-    const anchor = toggle.getBoundingClientRect();
-    const below = height - anchor.bottom;
-    const above = anchor.top >= below;
-    panel.style.top = above ? 'auto' : `${anchor.bottom + 12}px`;
-    panel.style.bottom = above ? `${height - anchor.top + 12}px` : 'auto';
-    panel.style.maxHeight = `${Math.min(600, Math.max(0, (above ? anchor.top : below) - 28))}px`;
+
+  function panelLimits() {
+    const max = Math.max(0, document.documentElement.clientHeight - 92);
+    return { min: Math.min(160, max), max };
   }
+  function sizePanel() {
+    const { min, max } = panelLimits();
+    const height = Math.round(Math.max(min, Math.min(max, preferredHeight ?? panel.offsetHeight)));
+    if (preferredHeight != null) {
+      panel.setAttribute('data-resized', '');
+      panel.style.height = `${height}px`;
+    }
+    grip.setAttribute('aria-valuemin', min);
+    grip.setAttribute('aria-valuemax', max);
+    grip.setAttribute('aria-valuenow', height);
+    return height;
+  }
+  function resizePanel(height) {
+    preferredHeight = height;
+    preferredHeight = sizePanel();
+  }
+  let resizing;
+  grip.onpointerdown = (event) => {
+    if (event.button !== 0 || resizing) return;
+    resizing = { id: event.pointerId, y: event.clientY, height: panel.offsetHeight };
+    grip.setPointerCapture(event.pointerId);
+    grip.setAttribute('data-dragging', '');
+  };
+  grip.onpointermove = (event) => {
+    if (resizing?.id === event.pointerId && (resizing.moved || event.clientY !== resizing.y)) {
+      resizing.moved = true;
+      resizePanel(resizing.height + resizing.y - event.clientY);
+    }
+  };
+  grip.onlostpointercapture = (event) => {
+    if (resizing?.id !== event.pointerId) return;
+    resizing = undefined;
+    grip.removeAttribute('data-dragging');
+    if (preferredHeight != null) bridge.remember({ height: preferredHeight });
+  };
+  grip.onfocus = sizePanel;
+  grip.onkeydown = (event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    resizePanel(panel.offsetHeight + (event.key === 'ArrowUp' ? 24 : -24));
+    bridge.remember({ height: preferredHeight });
+  };
+
   function place(left, top) {
     const viewport = document.documentElement;
     toggle.style.left = `${Math.max(4, Math.min(viewport.clientWidth - toggle.offsetWidth - 4, left))}px`;
     toggle.style.top = `${Math.max(4, Math.min(viewport.clientHeight - toggle.offsetHeight - 4, top))}px`;
     toggle.style.right = toggle.style.bottom = 'auto';
-    dockPanel();
   }
   toggle.onpointerdown = (event) => {
     if (event.button !== 0 || drag) return;
@@ -222,8 +265,9 @@
   };
   window.addEventListener('resize', () => {
     if (toggle.style.left) place(toggle.offsetLeft, toggle.offsetTop);
-    else dockPanel();
+    sizePanel();
   });
-  if (config.position) place(config.position.left, config.position.top); else dockPanel();
+  if (config.position) place(config.position.left, config.position.top);
+  sizePanel();
   if (config.open) show(true, { focus: false, remember: false });
 })();

@@ -53,6 +53,7 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
     if (Number.isFinite(state.left) && Number.isFinite(state.top)) {
       owner.position = { left: state.left, top: state.top };
     }
+    if (Number.isFinite(state.height) && state.height > 0) owner.height = state.height;
     if (typeof state.open === 'boolean') {
       owner.openAttempt = state.open ? new URL(event.senderFrame.url).searchParams.get('attempt') : null;
     }
@@ -104,7 +105,7 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
         const module = { exports: {} };
         ${source}
         globalThis.UlPortalQuizSource = module.exports;
-        globalThis.ulPortalQuizConfig = ${JSON.stringify({ css, copy, palette, position: owner.position, open })};
+        globalThis.ulPortalQuizConfig = ${JSON.stringify({ css, copy, palette, position: owner.position, height: owner.height, open })};
         ${overlay}
       })()`;
       contents.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => {});
