@@ -8,25 +8,56 @@ const path = require('node:path');
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'ulportal-study-')));
 
 function samplePdf(content) {
-  const objects = [
+  return pdfWithObjects([
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-  ];
+  ]);
+}
+
+function pdfWithObjects(objects) {
   let pdf = '%PDF-1.4\n';
   const offsets = objects.map((obj, i) => {
     const offset = pdf.length;
     pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
     return offset;
   });
-  return pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+  const size = objects.length + 1;
+  return pdf + `xref\n0 ${size}\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+}
+
+function textBoxPdf(tagged = true) {
+  const lines = [
+    ['количественн', 30, 700], ['ые', 66, 686],
+    ['порядковые', 30, 655], ['неупорядочен', 130, 658], ['ные', 162.4, 644],
+    ['по', 30, 610], ['времени', 12, 596],
+  ];
+  const glyphs = [...new Set(lines.flatMap(([label]) => [...label]))];
+  const code = (character) => (65 + glyphs.indexOf(character)).toString(16);
+  const map = `begincmap\n1 begincodespacerange\n<00> <ff>\nendcodespacerange\n${glyphs.length} beginbfchar\n` +
+    glyphs.map((character) => `<${code(character)}> <${character.charCodeAt(0).toString(16).padStart(4, '0')}>`).join('\n') + '\nendbfchar\nendcmap';
+  const content = lines.map(([label, x, y], i) =>
+    `/Span << /MCID ${i} >> BDC BT /F1 12 Tf ${x} ${y} Td <${[...label].map(code).join('')}> Tj ET EMC`).join('\n');
+  return pdfWithObjects([
+    tagged ? '<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 7 0 R /MarkInfo << /Marked true >> >>'
+      : '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /StructParents 0 >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /ToUnicode 6 0 R >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    `<< /Length ${map.length} >>\nstream\n${map}\nendstream`,
+    '<< /Type /StructTreeRoot /K [8 0 R 9 0 R 10 0 R] /ParentTree 14 0 R /RoleMap << /Textbox /Sect >> >>',
+    ...[11, 12, 13].map((p) => `<< /Type /StructElem /S /Textbox /P 7 0 R /Pg 3 0 R /K [${p} 0 R] >>`),
+    ...[[8, '0 1'], [9, '2 3 4'], [10, '5 6']].map(([box, ids]) => `<< /Type /StructElem /S /P /P ${box} 0 R /Pg 3 0 R /K [${ids}] >>`),
+    '<< /Nums [0 [11 0 R 11 0 R 12 0 R 12 0 R 12 0 R 13 0 R 13 0 R]] >>',
+  ]);
 }
 
 app.whenReady().then(async () => {
   nativeTheme.themeSource = 'dark';
-  const win = new BrowserWindow({ show: false, width: 390, height: 820, useContentSize: true });
+  const win = new BrowserWindow({ show: false, width: 390, height: 820, useContentSize: true, webPreferences: { backgroundThrottling: false } });
   win.webContents.on('console-message', (event) => {
     if (event.level === 'error') console.error(event.message);
   });
@@ -117,6 +148,8 @@ app.whenReady().then(async () => {
       const slideLayout = await office('pptx', { 'ppt/slides/slide1.xml': '<a:p xmlns:a="' + slide + '"><a:r><a:t>First line</a:t></a:r><a:br/><a:r><a:t>Second line</a:t></a:r></a:p>' });
       const splitPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Tr) Tj /F1 11.8 Tf (uncate) Tj /F1 12 Tf ( table) Tj 0 -18 Td (SELECT 1) Tj ET'))}) });
       const validPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Study assistant) Tj ET'))}) });
+      const boxPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(textBoxPdf())}) });
+      const untaggedBoxPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(textBoxPdf(false))}) });
       const scanned = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf(''))}) });
       const pdf = await import('./study-vendor/pdf.min.mjs');
       const bad = await office('docx', { 'word/document.xml': '<!DOCTYPE a [<!ENTITY leak "private">]><a>&leak;</a>' })
@@ -142,7 +175,7 @@ app.whenReady().then(async () => {
         bookFallback,
         wrapped,
         resourceRequests,
-        docx, pptx, wordLayout, slideLayout, splitPdf, validPdf, scanned, older, bad,
+        docx, pptx, wordLayout, slideLayout, splitPdf, validPdf, boxPdf, untaggedBoxPdf, scanned, older, bad,
         unsafe: ['https://outside.test/mod/page/view.php?id=1', '/mod/quiz/view.php?id=1',
           '/pluginfile.php/42/mod_quiz/a.pdf', 'https://u:p@portal.ulsu.ru/mod/page/view.php?id=1'].map((url) => StudySource.url(url)),
         path: StudySource.url('/mod/resource/view.php?id=2&sesskey=private#x'),
@@ -187,6 +220,8 @@ app.whenReady().then(async () => {
     assert.equal(result.docx, 'Кириллица');
     assert.match(result.pptx, /Два[\s\S]*Десять/);
     assert.equal(result.splitPdf, 'Truncate table\nSELECT 1');
+    assert.equal(result.boxPdf, 'количественные\nпорядковые\nнеупорядоченные\nпо\nвремени');
+    assert.match(result.untaggedBoxPdf, /количественн\nые/);
     assert.equal(result.wordLayout, 'SELECT\tcolumn\nFROM table');
     assert.equal(result.slideLayout, 'Слайд 1\nFirst line\nSecond line');
     assert.equal(result.validPdf, 'Study assistant');
@@ -215,6 +250,16 @@ app.whenReady().then(async () => {
     const verifyUi = async () => {
       const calls = [];
       let back;
+      let finishRead;
+      let rejectFile;
+      window.settleStudyMotion = async (dialog) => {
+        const animations = dialog.getAnimations();
+        await Promise.race([
+          Promise.allSettled(animations.map((animation) => animation.finished)),
+          new Promise((resolve) => setTimeout(resolve, 320)),
+        ]);
+        for (const animation of animations) if (animation.playState === 'running') animation.finish();
+      };
       localStorage.setItem('notice-v1', '1');
       localStorage.setItem('lang', 'en');
       const noop = () => {};
@@ -223,8 +268,10 @@ app.whenReady().then(async () => {
         onBack: (callback) => { back = callback; }, onSession: noop, onUnread: noop, onNavigate: noop, onSignedIn: noop,
         onUpdateProgress: noop,
         get: async () => { throw new Error('OFFLINE'); }, ajax: async () => { throw new Error('OFFLINE'); },
+        file: () => new Promise((_, reject) => { rejectFile = reject; }),
         studyRead: async (_id, url) => {
           if (url.endsWith('?id=2')) throw new Error('STUDY_RESTRICTED');
+          await new Promise((resolve) => { finishRead = resolve; });
           return {
             url, type: 'text/html', bytes: new TextEncoder().encode('<div role="main"><p>Реальные учебные данные</p></div>'),
           };
@@ -242,6 +289,15 @@ app.whenReady().then(async () => {
         document.head.append(script);
       });
       await new Promise((resolve) => setTimeout(resolve, 100));
+      window.portal.platform = 'win32';
+      const readFile = openFile({ name: 'Local fixture.pdf', url: 'https://portal.ulsu.ru/pluginfile.php/1/mod_resource/content/1/fixture.pdf' }, 'pdf');
+      const loading = document.querySelector('#reader-body .reader-loading[role="status"]');
+      const fileLoading = loading?.textContent === 'Loading file…' && !!loading.querySelector('.reader-loading-track');
+      rejectFile(new Error('Fixture file failure'));
+      await readFile;
+      const loaderCleared = !document.querySelector('#reader-body .reader-loading');
+      document.querySelector('#reader').close();
+      window.portal.platform = 'android';
       ui.course.tab = 'content';
       const course = views.course.render({ sections: [{ id: 'section-1', name: 'Databases', summary: '<p>Цель</p>', activities: [
         { name: '1.1 Data', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=1' },
@@ -254,6 +310,8 @@ app.whenReady().then(async () => {
       const beforeFocus = document.activeElement === opener;
       opener.click();
       const dlg = document.querySelector('#study');
+      const entry = dlg.getAnimations().some((animation) => animation.transitionProperty === 'transform');
+      await window.settleStudyMotion(dlg);
       if (!dlg.querySelector('button#study-template[aria-haspopup="menu"]')) throw new Error('Task templates must open the themed menu');
       const topic = dlg.querySelector('#study-topic');
       topic.click();
@@ -263,8 +321,13 @@ app.whenReady().then(async () => {
       dlg.querySelectorAll('#ctx button')[1].click();
       const picks = dlg.querySelectorAll('input:checked').length;
       const buttons = () => [...dlg.querySelectorAll('button')];
-      buttons().find((button) => button.textContent === 'Extract text').click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      const extract = buttons().find((button) => button.textContent === 'Extract text');
+      extract.click();
+      const activity = dlg.querySelector('.study-activity[role="status"]');
+      const extracting = activity?.textContent === 'Extracting…' && !activity.hidden && extract.hidden;
+      finishRead();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const activityCleared = activity?.hidden && !extract.hidden;
       const preview = dlg.querySelector('textarea[readonly]').value;
       const withinViewport = dlg.getBoundingClientRect().width <= innerWidth && dlg.scrollWidth <= dlg.clientWidth;
       buttons().find((button) => button.textContent === 'Copy and open ChatGPT').click();
@@ -272,12 +335,23 @@ app.whenReady().then(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       const closeEvent = new Promise((resolve) => dlg.addEventListener('close', resolve, { once: true }));
       back();
+      const exitDisplay = getComputedStyle(dlg).display;
+      const closingAnimations = dlg.getAnimations();
+      const exit = exitDisplay === 'flex' && !!dlg.childElementCount && closingAnimations.length > 0;
       await Promise.race([closeEvent, new Promise((resolve) => setTimeout(resolve, 2000))]);
-      return { picks, preview, withinViewport, calls, backClosesMenu, closed: !dlg.open && !dlg.childElementCount,
+      await window.settleStudyMotion(dlg);
+      return { picks, preview, withinViewport, calls, backClosesMenu, fileLoading, loaderCleared, entry, exit,
+        extracting, activityCleared, closed: !dlg.open && !dlg.childElementCount,
         open: dlg.open, retained: dlg.childElementCount, dialogs: [...document.querySelectorAll('dialog[open]')].map((el) => el.id),
         restored: document.activeElement === opener, beforeFocus, focused: document.activeElement?.outerHTML.slice(0, 120) };
     };
     const ui = await win.webContents.executeJavaScript('(' + verifyUi.toString() + ')()');
+    assert.equal(ui.fileLoading, true);
+    assert.equal(ui.loaderCleared, true);
+    assert.equal(ui.entry, true);
+    assert.equal(ui.exit, true);
+    assert.equal(ui.extracting, true);
+    assert.equal(ui.activityCleared, true);
     assert.equal(ui.picks, 2);
     assert.equal(ui.backClosesMenu, true);
     assert.match(ui.preview, /Explain the material[\s\S]*<material id="S1">[\s\S]*Реальные учебные данные/);
@@ -302,6 +376,7 @@ app.whenReady().then(async () => {
       });
       openers[0].click();
       const dialog = document.querySelector('#study');
+      await window.settleStudyMotion(dialog);
       const style = getComputedStyle(dialog);
       const background = style.backgroundColor;
       const opacity = style.opacity;
@@ -320,6 +395,7 @@ app.whenReady().then(async () => {
       const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
       dialog.close();
       await closed;
+      await window.settleStudyMotion(dialog);
       return { viewport: innerWidth, gaps, background, menuBackground, keyboardSelection, opacity, initiallyHidden, height, fits };
     };
     const layouts = [];
@@ -341,8 +417,9 @@ app.whenReady().then(async () => {
     }
 
     win.setContentSize(390, 650);
-    await win.webContents.executeJavaScript(`(() => {
+    await win.webContents.executeJavaScript(`(async () => {
       document.querySelector('.study-section-action button').click();
+      await window.settleStudyMotion(document.querySelector('#study'));
       document.querySelector('#study-template').scrollIntoView({ block: 'end' });
     })()`);
     const openerPosition = () => win.webContents.executeJavaScript(`(() => {
@@ -366,6 +443,24 @@ app.whenReady().then(async () => {
     assert.equal(Math.round(after.menu - before.menu), after.opener - before.opener, 'menu should follow its opener on scroll');
     await clickOpener();
     assert.equal(await win.webContents.executeJavaScript("document.querySelector('#ctx:popover-open') === null"), true, 'second tap closes the menu');
+    await win.webContents.executeJavaScript(`(async () => {
+      const dialog = document.querySelector('#study');
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      await window.settleStudyMotion(dialog);
+    })()`);
+    await debuggerClient.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const reduced = await win.webContents.executeJavaScript(`(async () => {
+      document.querySelector('.study-section-action button').click();
+      const dialog = document.querySelector('#study');
+      const opens = dialog.open && dialog.getAnimations().length === 0;
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      return opens && dialog.getAnimations().length === 0 && !dialog.childElementCount;
+    })()`);
+    assert.equal(reduced, true, 'reduced motion should open and close without transitions');
     console.log('Study Assistant tests passed');
     app.exit(0);
   } catch (e) {
