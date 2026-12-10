@@ -1,8 +1,13 @@
 package ru.ulportal.app;
 
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.StateListAnimator;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -17,6 +22,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.ColorUtils;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -54,7 +60,8 @@ final class PortalQuizOverlay {
         this.web = web;
         this.giga = giga;
         String fallback = Locale.getDefault().getLanguage().equals("ru") ? "ru" : "en";
-        language = PortalCheck.webPrefs(activity).optString("lang", fallback).equals("en") ? "en" : "ru";
+        JSONObject prefs = PortalCheck.webPrefs(activity);
+        language = prefs.optString("lang", fallback).equals("en") ? "en" : "ru";
         copy = new JSONObject(giga.asset("portal-quiz-copy.json")).getJSONObject(language);
         template = new JSONObject(giga.asset("practice-quiz.json")).getJSONObject(language);
         // A local function reads the DOM. The page has no native interface to the assistant or provider.
@@ -63,14 +70,11 @@ final class PortalQuizOverlay {
 
         toggle = new Button(activity);
         toggle.setText("AI");
-        toggle.setTextColor(Color.WHITE);
+        toggle.setTypeface(null, Typeface.BOLD);
+        toggle.setTextSize(15);
         toggle.setContentDescription(label("title"));
         toggle.setPadding(0, 0, 0, 0);
-        toggle.setElevation(dp(6));
-        GradientDrawable background = new GradientDrawable();
-        background.setShape(GradientDrawable.OVAL);
-        background.setColor(0xff136b59);
-        toggle.setBackground(background);
+        styleLauncher(prefs.optString("accent"));
         FrameLayout.LayoutParams position = new FrameLayout.LayoutParams(dp(54), dp(54), Gravity.RIGHT | Gravity.BOTTOM);
         position.setMargins(dp(12), dp(12), dp(14), dp(16));
         toggle.setVisibility(View.GONE);
@@ -95,14 +99,19 @@ final class PortalQuizOverlay {
                     case MotionEvent.ACTION_MOVE:
                         float dx = event.getRawX() - x;
                         float dy = event.getRawY() - y;
-                        dragging |= Math.hypot(dx, dy) > slop;
+                        if (!dragging && Math.hypot(dx, dy) > slop) {
+                            dragging = true;
+                            view.setActivated(true);
+                        }
                         if (dragging) move(startX + dx, startY + dy);
                         return true;
                     case MotionEvent.ACTION_UP:
+                        view.setActivated(false);
                         view.setPressed(false);
                         if (!dragging) view.performClick();
                         return true;
                     case MotionEvent.ACTION_CANCEL:
+                        view.setActivated(false);
                         view.setPressed(false);
                         return true;
                     default:
@@ -114,6 +123,34 @@ final class PortalQuizOverlay {
             move(toggle.getTranslationX(), toggle.getTranslationY()));
     }
 
+    private void styleLauncher(String color) {
+        int accent = color.matches("#[0-9a-fA-F]{6}") ? Color.parseColor(color) : 0xff0d45ca;
+        int foreground = ColorUtils.calculateContrast(Color.WHITE, accent) >= ColorUtils.calculateContrast(Color.BLACK, accent)
+            ? Color.WHITE : Color.BLACK;
+        toggle.setTextColor(foreground);
+        toggle.setElevation(dp(6));
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.OVAL);
+        background.setColor(accent);
+        background.setStroke(dp(1), ColorUtils.setAlphaComponent(foreground, 80));
+        toggle.setBackground(new RippleDrawable(ColorStateList.valueOf(ColorUtils.setAlphaComponent(foreground, 40)),
+            background, null));
+        StateListAnimator motion = new StateListAnimator();
+        motion.addState(new int[] { android.R.attr.state_activated }, launcherMotion(1.08f, dp(7)));
+        motion.addState(new int[] { android.R.attr.state_pressed }, launcherMotion(0.93f, 0));
+        motion.addState(new int[0], launcherMotion(1f, 0));
+        toggle.setStateListAnimator(motion);
+    }
+
+    private ObjectAnimator launcherMotion(float scale, float lift) {
+        ObjectAnimator animator = ObjectAnimator.ofPropertyValuesHolder(toggle,
+            PropertyValuesHolder.ofFloat(View.SCALE_X, scale),
+            PropertyValuesHolder.ofFloat(View.SCALE_Y, scale),
+            PropertyValuesHolder.ofFloat(View.TRANSLATION_Z, lift));
+        animator.setDuration(140);
+        return animator;
+    }
+
     private void move(float x, float y) {
         toggle.setTranslationX(Math.max(cover.getPaddingLeft() - toggle.getLeft(),
             Math.min(x, cover.getWidth() - cover.getPaddingRight() - toggle.getRight())));
@@ -123,6 +160,8 @@ final class PortalQuizOverlay {
 
     void pageStarted() {
         generation++;
+        toggle.setActivated(false);
+        toggle.setPressed(false);
         toggle.setVisibility(View.GONE);
         previousPrompt = null;
         previousReply = null;

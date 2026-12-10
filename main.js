@@ -826,7 +826,12 @@ app.whenReady().then(() => {
       fs.rmSync(pendingGigaKeyFile, { force: true });
     },
   });
-  if (!LOCAL_QUIZ) portalQuizWindows = createPortalQuizWindows(ipcMain, gigaChat, () => lang);
+  if (!LOCAL_QUIZ) {
+    portalQuizWindows = createPortalQuizWindows(ipcMain, gigaChat, () => lang, () => {
+      try { return JSON.parse(fs.readFileSync(PREFS_FILE(), 'utf8'))?.accent; }
+      catch { return undefined; }
+    });
+  }
   ipcMain.handle('gigaChat', (event, action, args) => {
     const frame = event.senderFrame;
     if (event.sender !== mainWin?.webContents || !frame || frame.parent || action === 'reviewPortal') {

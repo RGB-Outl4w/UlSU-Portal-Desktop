@@ -1,7 +1,7 @@
 (() => {
   const { ulPortalQuizConfig: config, ulPortalQuiz: bridge, UlPortalQuizSource: source } = globalThis;
   if (!bridge || !source.isAttempt(location.href) || document.querySelector('#ulp-quiz-assistant')) return;
-  const { css, copy } = config;
+  const { css, copy, palette } = config;
   const host = document.createElement('div');
   host.id = 'ulp-quiz-assistant';
   host.className = 'portal-quiz';
@@ -9,7 +9,7 @@
   const style = document.createElement('style');
   style.textContent = css;
   root.innerHTML = `
-    <button id="lab-toggle" type="button" aria-controls="lab-panel" aria-expanded="false">AI</button>
+    <button id="lab-toggle" type="button" aria-controls="lab-panel" aria-expanded="false"><span class="launcher-face" aria-hidden="true">AI</span></button>
     <aside id="lab-panel" aria-labelledby="lab-title" hidden>
       <header><h2 id="lab-title"></h2><button id="lab-close" type="button">✕</button></header>
       <div class="body">
@@ -39,6 +39,8 @@
   let openRevision = 0;
   toggle.setAttribute('aria-label', copy.title);
   toggle.title = copy.title;
+  toggle.style.setProperty('--launcher-accent', palette.accent);
+  toggle.style.setProperty('--launcher-text', palette.foreground);
   $('#lab-title').textContent = copy.title;
   $('#lab-close').setAttribute('aria-label', copy.close);
   $('#lab-scope').textContent = copy.scope;
@@ -136,7 +138,7 @@
     toggle.style.right = toggle.style.bottom = 'auto';
   }
   toggle.onpointerdown = (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || drag) return;
     const box = toggle.getBoundingClientRect();
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: box.left, top: box.top };
     moved = false;
@@ -148,9 +150,14 @@
     const dy = event.clientY - drag.y;
     if (!moved && Math.hypot(dx, dy) < 6) return;
     moved = true;
+    toggle.setAttribute('data-dragging', '');
     place(drag.left + dx, drag.top + dy);
   };
-  toggle.onlostpointercapture = () => { drag = undefined; };
+  toggle.onlostpointercapture = (event) => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    toggle.removeAttribute('data-dragging');
+  };
   toggle.onclick = (event) => {
     if (!moved || event.detail === 0) show(panel.hidden);
     moved = false;

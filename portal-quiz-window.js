@@ -6,7 +6,17 @@ const text = require('./portal-quiz-copy.json');
 
 const preload = path.join(__dirname, 'portal-quiz-preload.js');
 
-function createPortalQuizWindows(ipcMain, gigaChat, getLang) {
+function launcherPalette(value) {
+  const accent = typeof value === 'string' && /^#[\da-f]{6}$/i.test(value) ? value : '#0d45ca';
+  const [red, green, blue] = accent.slice(1).match(/../g).map((hex) => {
+    const channel = parseInt(hex, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return { accent, foreground: 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05 ? '#fff' : '#000' };
+}
+
+function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => undefined) {
   const windows = new Map();
   const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
   const source = read('portal-quiz-source.js');
@@ -73,11 +83,12 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang) {
     contents.on('did-finish-load', () => {
       if (!isAttempt(contents.getURL())) return;
       const copy = text[getLang() === 'en' ? 'en' : 'ru'];
+      const palette = launcherPalette(getAccent());
       const code = `(() => {
         const module = { exports: {} };
         ${source}
         globalThis.UlPortalQuizSource = module.exports;
-        globalThis.ulPortalQuizConfig = ${JSON.stringify({ css, copy })};
+        globalThis.ulPortalQuizConfig = ${JSON.stringify({ css, copy, palette })};
         ${overlay}
       })()`;
       contents.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => {});

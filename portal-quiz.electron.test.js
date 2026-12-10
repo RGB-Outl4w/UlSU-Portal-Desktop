@@ -16,6 +16,7 @@ const timer = setTimeout(() => { console.error('Quiz integration timed out'); ap
 
 app.whenReady().then(async () => {
   const reviews = [];
+  let accent = '#ffe186';
   const windows = createPortalQuizWindows(ipcMain, async (action, args) => {
     if (action === 'status') return { connected: true };
     if (action === 'reviewPortal') {
@@ -23,7 +24,7 @@ app.whenReady().then(async () => {
       return { choices: [1], explanation: 'A primary key uniquely identifies a row.', tokens: 80 };
     }
     return {};
-  }, () => 'en');
+  }, () => 'en', () => accent);
   const win = new BrowserWindow({
     show: false, width: 900, height: 760,
     webPreferences: { preload: windows.preload, contextIsolation: true, sandbox: true },
@@ -45,6 +46,9 @@ app.whenReady().then(async () => {
   await command('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await win.loadURL(attempt);
   win.showInactive();
+  await command('DOM.enable');
+  await command('CSS.enable');
+  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 
   function find(node, id) {
     if (node.attributes?.some((value, i) => value === 'id' && i % 2 === 0 && node.attributes[i + 1] === id)) return node;
@@ -70,17 +74,38 @@ app.whenReady().then(async () => {
     }
     assert.fail('Expected assistant UI did not appear');
   }
-  async function click(id) {
+  async function center(id) {
     const { nodeId } = await until(() => node(id));
     const { model } = await command('DOM.getBoxModel', { nodeId });
-    const x = (model.border[0] + model.border[4]) / 2;
-    const y = (model.border[1] + model.border[5]) / 2;
+    return { x: (model.border[0] + model.border[4]) / 2, y: (model.border[1] + model.border[5]) / 2 };
+  }
+  async function launcherStyle(property) {
+    const { children } = await until(() => node('lab-toggle'));
+    const { computedStyle } = await command('CSS.getComputedStyleForNode', { nodeId: children[0].nodeId });
+    return computedStyle.find(({ name }) => name === property).value;
+  }
+  async function click(id) {
+    const { x, y } = await center(id);
     await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x, y });
     await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x, y });
   }
 
   assert.equal(await contents.executeJavaScript('typeof ulPortalQuiz'), 'undefined');
+  await until(() => node('lab-toggle'));
+  assert.equal(await launcherStyle('background-color'), 'rgb(255, 225, 134)');
+  assert.equal(await launcherStyle('color'), 'rgb(0, 0, 0)');
+  const start = await center('lab-toggle');
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start });
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...start });
+  await until(async () => (await launcherStyle('transform')).startsWith('matrix(0.93,'));
+  const drop = { x: start.x - 125, y: start.y - 115 };
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...drop });
+  await until(async () => (await launcherStyle('transform')).startsWith('matrix(1.08,'));
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...drop });
+  await until(async () => (await launcherStyle('transform')) === 'none');
+  assert.deepEqual(await center('lab-toggle'), drop);
+  assert.match(await html('lab-toggle'), /aria-expanded="false"/);
   await click('lab-toggle');
   await until(async () => (await html('lab-toggle'))?.includes('aria-expanded="true"'));
   const preview = await until(async () => {
@@ -110,6 +135,12 @@ app.whenReady().then(async () => {
   await win.loadURL(`${origin}/mod/quiz/review.php?attempt=42`);
   assert.equal(await node('lab-toggle'), null);
   assert.equal(reviews.length, 1);
+  accent = '#0d45ca';
+  await win.loadURL(attempt);
+  assert.equal(await launcherStyle('background-color'), 'rgb(13, 69, 202)');
+  assert.equal(await launcherStyle('color'), 'rgb(255, 255, 255)');
+  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await launcherStyle('transition-duration'), '0s');
   win.destroy();
   console.log('Portal quiz Electron integration passed');
 }).catch((error) => { console.error(error); process.exitCode = 1; })
