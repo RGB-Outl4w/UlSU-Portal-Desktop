@@ -253,6 +253,13 @@ final class PortalQuizOverlay {
         scroll.addView(body);
         TextView status = line(body, label("checking"), Typeface.NORMAL);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        GradientDrawable scrollThumb = new GradientDrawable();
+        scrollThumb.setColor(ColorUtils.setAlphaComponent(status.getCurrentTextColor(), 140));
+        scrollThumb.setCornerRadius(dp(2));
+        scrollThumb.setSize(dp(4), dp(8));
+        scroll.setVerticalScrollBarEnabled(true);
+        scroll.setVerticalScrollbarThumbDrawable(scrollThumb);
+        scroll.setVerticalScrollbarTrackDrawable(null);
         ProgressBar progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);
         progress.setIndeterminateTintList(ColorStateList.valueOf(accent));

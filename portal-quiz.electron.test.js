@@ -178,6 +178,23 @@ app.whenReady().then(async () => {
   assert.equal(await launcherStyle('color'), 'rgb(255, 255, 255)');
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   assert.equal(await launcherStyle('transition-duration'), '0s');
+
+  win.setContentSize(884, 360);
+  await click('lab-toggle');
+  await click('lab-disclose');
+  const { nodeId: panelId } = await node('lab-panel');
+  const { nodeId: bodyId } = await command('DOM.querySelector', { nodeId: panelId, selector: '.body' });
+  const { object } = await command('DOM.resolveNode', { nodeId: bodyId });
+  const { result } = await command('Runtime.callFunctionOn', {
+    objectId: object.objectId,
+    functionDeclaration: `function () {
+      const thumb = getComputedStyle(this, '::-webkit-scrollbar-thumb');
+      this.scrollTop = 100;
+      return { radius: thumb.borderRadius, clip: thumb.backgroundClip, canScroll: this.scrollTop > 0 };
+    }`,
+    returnByValue: true,
+  });
+  assert.deepEqual(result.value, { radius: '10px', clip: 'padding-box', canScroll: true });
   win.destroy();
   console.log('Portal quiz Electron integration passed');
 }).catch((error) => { console.error(error); process.exitCode = 1; })

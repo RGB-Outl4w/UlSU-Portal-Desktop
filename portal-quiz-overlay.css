@@ -78,7 +78,15 @@ ul { margin: 4px 0; padding-inline-start: 20px; }
   background: linear-gradient(115deg, color-mix(in srgb, var(--quiz-accent) 15%, var(--surface)), var(--surface));
 }
 :host(.portal-quiz) #lab-panel .body {
-  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 13px 15px 15px;
+  overflow: auto; overscroll-behavior: contain; padding: 13px 15px 15px;
+}
+@media (forced-colors: none) {
+  :host(.portal-quiz) #lab-panel .body::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+  :host(.portal-quiz) #lab-panel .body::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text) 55%, var(--surface));
+    border: 2px solid transparent; background-clip: padding-box; border-radius: 10px;
+  }
+  :host(.portal-quiz) #lab-panel .body::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 }
 #lab-provider { font-size: 11px; font-weight: 650; color: var(--muted); margin-top: 2px; }
 :host(.portal-quiz) #lab-scope { font-size: 12px; }
