@@ -146,7 +146,31 @@ public class GigaChatPractice extends Plugin {
             .put("temperature", 0.1).put("response_format", quiz.getJSONObject("format"))
             .put("messages", new JSONArray().put(message));
         JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
-        String content = reply.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
+        return reviewResult(reply, page);
+    }
+
+    private JSObject reviewResult(JSONObject reply, JSONObject page) {
+        JSONArray replies = reply.optJSONArray("choices");
+        JSONObject choice = replies == null ? null : replies.optJSONObject(0);
+        JSONObject message = choice == null ? null : choice.optJSONObject("message");
+        Object raw = message == null ? null : message.opt("content");
+        String content = raw instanceof String ? ((String) raw).trim() : "";
+        JSObject result;
+        try { result = suggestion(content, page); }
+        catch (JSONException error) { result = result("error", "response"); }
+        if (result.has("error")) result = result("message", content);
+        JSONObject usage = reply.optJSONObject("usage");
+        Object count = usage == null ? null : usage.opt("total_tokens");
+        if (count instanceof Integer && (Integer) count >= 0) result.put("tokens", count);
+        if (choice != null) {
+            String reason = choice.optString("finish_reason");
+            if ("length".equals(reason)) result.put("incomplete", true);
+            if ("blacklist".equals(reason)) result.put("filtered", true);
+        }
+        return result;
+    }
+
+    private JSObject suggestion(String content, JSONObject page) throws JSONException {
         if (content.length() > 2000) return result("error", "response");
         JSONObject answer = new JSONObject(content.trim().replaceFirst("(?is)^```(?:json)?\\s*(.*?)\\s*```$", "$1"));
         boolean single = page.getJSONArray("answer").length() == 1;

@@ -71,6 +71,20 @@ function suggestion(reply, page) {
   } catch { return { error: 'response' }; }
 }
 
+function reviewResult(reply, page) {
+  const choice = reply?.choices?.[0];
+  const content = choice?.message?.content;
+  const parsed = suggestion(reply, page);
+  const result = parsed.error
+    ? { message: typeof content === 'string' ? content.trim() : '' }
+    : parsed;
+  const tokens = reply?.usage?.total_tokens;
+  if (Number.isSafeInteger(tokens) && tokens >= 0) result.tokens = tokens;
+  if (choice?.finish_reason === 'length') result.incomplete = true;
+  if (choice?.finish_reason === 'blacklist') result.filtered = true;
+  return result;
+}
+
 function errorCode(error, signal) {
   if (signal.aborted) return signal.reason?.name === 'TimeoutError' ? 'network' : 'cancelled';
   if (error.status === 401 || error.status === 403) return 'auth';
@@ -143,7 +157,7 @@ function createGigaChat({ read, save, remove, request = send }) {
         messages: [{ role: 'user', content: fixture.prompt }] });
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();
-      return suggestion(reply, fixture);
+      return reviewResult(reply, fixture);
     } catch (error) {
       if (error.status === 401 || error.status === 403) token = undefined;
       const code = errorCode(error, signal);

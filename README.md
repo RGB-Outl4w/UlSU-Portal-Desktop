@@ -97,7 +97,7 @@ The app reads Moodle pages and printable books, section descriptions and labels,
 
 ### Practice quiz and GigaChat (unreleased)
 
-Open **Settings → Practice quiz**. If the portal sign-in window opens, close it to reach Settings. The two built-in database questions support single and multiple choices. **Check offline** works without a university session, internet connection, or AI account.
+Open **Settings → Practice quiz**. If the portal sign-in window opens, close it to reach Settings. The two built-in database questions are a test bench for the assistant. **Check offline** works without a university session, internet connection, or AI account.
 
 To also get GigaChat suggestions using your own personal quota:
 
@@ -106,7 +106,7 @@ To also get GigaChat suggestions using your own personal quota:
 3. In the project, select **Настройки API** (API settings) → **Получить ключ** (Get key). Copy the **Authorization Key**. Keep it private. Sber shows it once and offers a replacement if you lose it. [Sber's key guide](https://developers.sber.ru/docs/ru/gigachat/quickstart/ind-using-api#poluchenie-klyucha-avtorizatsii)
 4. In the app, expand **Set up GigaChat**, paste the key, and select **Test key and connect**. The test checks access without sending a question. Then review **What will be sent to GigaChat** and select **Ask GigaChat** to send the built-in question and see the suggestion.
 
-The app encrypts the key on this device. **Disconnect GigaChat** removes it from the app. You can rotate it in Sber Studio. If access is rejected, check the project scope and that you copied the Authorization Key. If you hit the provider's limit, check usage in Sber Studio or continue offline. Each suggestion uses one short request with up to 80 output tokens. Revisiting a question in the open quiz reuses its suggestion. Only the built-in practice questions and answer options can be submitted from this screen. The project has no shared API key or provider bill.
+The app encrypts the key on this device. **Disconnect GigaChat** removes it from the app. You can rotate it in Sber Studio. If access is rejected, check the project scope and that you copied the Authorization Key. If you hit the provider's limit, check usage in Sber Studio or continue offline. Each suggestion uses one short request with up to 80 output tokens. If the reply does not match the answer choices, the app shows the reply as text. It shows total token usage when GigaChat reports it. Revisiting a question in the open quiz reuses its reply. Only the built-in practice questions and answer options can be submitted from this screen. The project has no shared API key or provider bill.
 
 ## How it works
 

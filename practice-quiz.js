@@ -96,7 +96,7 @@
       const result = await run('review', { lang: LANG, page: pageIndex }, 'Запрос к GigaChat…');
       if (!result || result.error) return;
       suggestions.set(pageIndex, result);
-      renderResult(modelReview, 'Предложение GigaChat', result.choices, result.explanation);
+      renderGigaReply(result);
       controls();
     }, 'btn giga-button');
     const stop = button('Остановить запрос', () => call('cancel'));
@@ -122,6 +122,19 @@
       container.replaceChildren(h('strong', {}, T(heading)), choices.length
         ? h('ul', {}, choices.map((index) => h('li', {}, page.options[index])))
         : node('GigaChat не выбрал вариант.'), explanation ? h('p', {}, explanation) : null);
+    }
+
+    function renderGigaReply(reply) {
+      if (reply.choices) {
+        renderResult(modelReview, 'Предложение GigaChat', reply.choices, reply.explanation);
+      } else {
+        modelReview.replaceChildren(h('strong', {}, T('Ответ GigaChat')),
+          reply.message ? h('pre', { class: 'giga-preview' }, reply.message) : node('GigaChat не вернул текст.'),
+          reply.message ? node('Варианты ответа не удалось сопоставить.', { class: 'sub' }) : null);
+      }
+      if (reply.incomplete) modelReview.append(node('GigaChat достиг лимита длины ответа.', { class: 'sub' }));
+      if (reply.filtered) modelReview.append(node('GigaChat ограничил содержимое ответа.', { class: 'sub' }));
+      if (reply.tokens != null) modelReview.append(h('p', { class: 'sub' }, T('Токенов по данным GigaChat: {0}', reply.tokens)));
     }
 
     function controls() {
@@ -171,7 +184,7 @@
       localReview.replaceChildren();
       modelReview.replaceChildren();
       const saved = suggestions.get(pageIndex);
-      if (saved) renderResult(modelReview, 'Предложение GigaChat', saved.choices, saved.explanation);
+      if (saved) renderGigaReply(saved);
       status.textContent = '';
       controls();
     }

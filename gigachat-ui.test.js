@@ -29,6 +29,10 @@ app.whenReady().then(async () => {
       if (target === 'token') return { access_token: 'mock-access', expires_at: Date.now() + 1800000 };
       if (target === 'models') return { data: [{ id: 'GigaChat-2' }] };
       await new Promise((resolve) => setTimeout(resolve, 120));
+      if (options.body.includes('Which SQL')) return {
+        choices: [{ message: { content: '<b>SELECT and JOIN</b>' }, finish_reason: 'length' }],
+        usage: { total_tokens: 110 },
+      };
       return { choices: [{ message: { content: '{"choices":[1],"explanation":"<img src=x onerror=alert(1)>"}' } }] };
     },
   });
@@ -73,12 +77,17 @@ app.whenReady().then(async () => {
       const fits = body.scrollWidth <= body.clientWidth;
       button('Next question').click();
       const next = $('.practice-question input').type;
+      button('Ask GigaChat').click();
+      await wait(() => $('.giga-result pre'));
+      const fallback = $('.giga-result').textContent;
+      const fallbackPlain = !$('.giga-result b') && !$('.giga-result li');
       button('Previous question').click();
       const restored = $('.practice-question input').checked;
       const reused = button('Ask GigaChat').disabled && $('.giga-result li')?.textContent === modelAnswer;
       button('Disconnect GigaChat').click();
       await wait(() => button('Ask GigaChat').disabled && button('Disconnect GigaChat').hidden);
-      return { local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved, fits, next, restored, reused };
+      return { local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved,
+        fits, next, restored, reused, fallback, fallbackPlain };
     };
     const result = await win.webContents.executeJavaScript(`(${smoke.toString()})()`);
     assert.match(result.local, /Primary key/);
@@ -92,9 +101,13 @@ app.whenReady().then(async () => {
     assert.equal(result.next, 'checkbox');
     assert.equal(result.restored, true);
     assert.equal(result.reused, true);
+    assert.match(result.fallback, /<b>SELECT and JOIN<\/b>/);
+    assert.match(result.fallback, /output length limit/);
+    assert.match(result.fallback, /Tokens reported by GigaChat: 110/);
+    assert.equal(result.fallbackPlain, true);
     assert.equal(key, undefined);
-    assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat']);
-    assert.equal(JSON.parse(calls.at(-1).body).messages[0].content, result.prompt);
+    assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat', 'chat']);
+    assert.equal(JSON.parse(calls[3].body).messages[0].content, result.prompt);
     if (process.env.ULPORTAL_PRACTICE_SCREENSHOT) {
       await win.webContents.executeJavaScript("document.querySelector('#practice .study-body').scrollTop = 0");
       fs.writeFileSync(process.env.ULPORTAL_PRACTICE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());

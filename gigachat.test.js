@@ -4,7 +4,7 @@ const { createGigaChat } = require('./gigachat');
 
 const key = Buffer.from('personal-client:mock-secret').toString('base64');
 
-function fixture(content = '{"choices":[1],"explanation":"Однозначно определяет строку."}') {
+function fixture(content = '{"choices":[1],"explanation":"Однозначно определяет строку."}', finishReason, tokens) {
   const calls = [];
   let stored;
   const run = createGigaChat({
@@ -15,7 +15,7 @@ function fixture(content = '{"choices":[1],"explanation":"Однозначно �
       calls.push({ target, ...options });
       if (target === 'token') return { access_token: 'mock-token', expires_at: Date.now() + 1800000 };
       if (target === 'models') return { data: [{ id: 'GigaChat-2' }] };
-      return { choices: [{ message: { content } }] };
+      return { choices: [{ message: { content }, finish_reason: finishReason }], usage: { total_tokens: tokens } };
     },
   });
   return { run, calls, stored: () => stored };
@@ -60,15 +60,30 @@ test('single choice accepts scalar, numeric string and fenced JSON replies', asy
 test('multi-choice remains strict about count and valid option numbers', async () => {
   for (const [page, content, expected] of [
     [1, '{"choices":["0",2]}', { choices: [0, 2], explanation: '' }],
-    [1, '{"choices":[0,"0"]}', { error: 'response' }],
-    [0, '{"choices":[0,1]}', { error: 'response' }],
-    [0, '{"choices":["1.0"]}', { error: 'response' }],
-    [1, '{"choices":[3]}', { error: 'response' }],
+    [1, '{"choices":[0,"0"]}', { message: '{"choices":[0,"0"]}' }],
+    [0, '{"choices":[0,1]}', { message: '{"choices":[0,1]}' }],
+    [0, '{"choices":["1.0"]}', { message: '{"choices":["1.0"]}' }],
+    [1, '{"choices":[3]}', { message: '{"choices":[3]}' }],
   ]) {
     const { run } = fixture(content);
     await run('connect', { key });
     assert.deepEqual(await run('review', { lang: 'ru', page }), expected);
   }
+});
+
+test('a plain or partial response is returned with its reported usage without retrying', async () => {
+  const { run, calls } = fixture('Первичный ключ — он определяет строку.', 'length', 105);
+  await run('connect', { key });
+  assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), {
+    message: 'Первичный ключ — он определяет строку.', incomplete: true, tokens: 105,
+  });
+  assert.equal(calls.filter(({ target }) => target === 'chat').length, 1);
+});
+
+test('an empty provider completion still reports its usage', async () => {
+  const { run } = fixture('', 'blacklist', 51);
+  await run('connect', { key });
+  assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), { message: '', filtered: true, tokens: 51 });
 });
 
 test('provider rejection cannot leak provider error text or replace a stored key', async () => {
