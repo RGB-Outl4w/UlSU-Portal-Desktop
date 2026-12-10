@@ -7,7 +7,7 @@ Legend: **AJAX** = `/lib/ajax/service.php` with sesskey (works), **HTML** = scra
 
 ## Proposed v1.3.x release sequence
 
-Version 1.3.0-rc.1 tests what will ship in 1.3.0 after stable 1.2.12 and the beta.9 test round. Keep feature work under **Unreleased** until its target release is cut.
+Version 1.3.0 follows stable 1.2.12 and the beta.9 and rc.1 test rounds. Keep feature work under **Unreleased** until its target release is cut.
 
 | Release | Scope | Dependencies and acceptance |
 |---|---|---|
@@ -23,7 +23,7 @@ Defer OCR, transcripts, advanced collections, and additional export formats. The
 
 ### Stable 1.3.0 release verification
 
-- **Packages.** Check the Windows installer, Apple silicon and Intel packages, and signed Android APK. Check app startup, the reported version in About, and upgrades from 1.2.12 and beta.9. Electron 45 requires macOS 13 or later. Keep the existing Play Protect and macOS first-launch guidance until testing or signing changes warrant an update.
+- **Packages.** Check the Windows installer, Apple silicon and Intel packages, and signed Android APK. Check app startup, the reported version in About, and upgrades from 1.2.12 and rc.1. Electron 45 requires macOS 13 or later. Keep the existing Play Protect and macOS first-launch guidance until testing or signing changes warrant an update.
 - **Signed-in smoke tests.** Verify document extraction and TXT export, the widget and alerts, and the GigaChat pilot with an approved course and personal key. Check that the quiz preview matches the question and that Moodle keeps control of answers and submission.
 - **Publication.** Approve the tagged build's draft after verification. Once published, confirm [GitHub Pages](docs/index.html) and both READMEs lead to the stable 1.3.0 downloads. The website uses `/releases/latest` and keeps a stable release link when GitHub's API is unavailable.
 - **Scope.** The GigaChat quiz assistant remains an opt-in pilot. Native assignment submission remains delayed.

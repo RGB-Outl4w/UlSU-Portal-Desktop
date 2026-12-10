@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**ULSU Portal Desktop** · Applies to 1.3.0 test builds · [Русская версия](PRIVACY.ru.md)
+**ULSU Portal Desktop** · Applies to version 1.3.0 · [Русская версия](PRIVACY.ru.md)
 
 The app keeps its portal cache on your device. It connects to portal.ulsu.ru, to sites you choose to open, and to GitHub and the developer's public notice board for optional updates and announcements. If you connect a personal GigaChat key and ask for quiz help, the app sends the previewed prompt directly to Sber. The developer receives the problem reports you choose to send and the automatic error reports you choose to enable.
 
