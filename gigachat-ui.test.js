@@ -71,6 +71,7 @@ app.whenReady().then(async () => {
       button('Ask GigaChat').click();
       await wait(() => $('.giga-result li'));
       const modelAnswer = $('.giga-result li').textContent;
+      const explanationStyle = getComputedStyle($('.giga-result .practice-explanation')).fontStyle;
       const unsafeRendered = Boolean($('.giga-result img'));
       const selectionPreserved = $('.practice-question input').checked;
       const body = $('#practice .study-body');
@@ -81,13 +82,14 @@ app.whenReady().then(async () => {
       await wait(() => $('.giga-result pre'));
       const fallback = $('.giga-result').textContent;
       const fallbackPlain = !$('.giga-result b') && !$('.giga-result li');
+      const tokenFont = getComputedStyle($('.giga-result .giga-usage')).fontFamily;
       button('Previous question').click();
       const restored = $('.practice-question input').checked;
       const reused = button('Ask GigaChat').disabled && $('.giga-result li')?.textContent === modelAnswer;
       button('Disconnect GigaChat').click();
       await wait(() => button('Ask GigaChat').disabled && button('Disconnect GigaChat').hidden);
       return { local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved,
-        fits, next, restored, reused, fallback, fallbackPlain };
+        fits, next, restored, reused, fallback, fallbackPlain, explanationStyle, tokenFont };
     };
     const result = await win.webContents.executeJavaScript(`(${smoke.toString()})()`);
     assert.match(result.local, /Primary key/);
@@ -105,6 +107,8 @@ app.whenReady().then(async () => {
     assert.match(result.fallback, /output length limit/);
     assert.match(result.fallback, /Tokens reported by GigaChat: 110/);
     assert.equal(result.fallbackPlain, true);
+    assert.equal(result.explanationStyle, 'italic');
+    assert.match(result.tokenFont, /monospace/);
     assert.equal(key, undefined);
     assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat', 'chat']);
     assert.equal(JSON.parse(calls[3].body).messages[0].content, result.prompt);

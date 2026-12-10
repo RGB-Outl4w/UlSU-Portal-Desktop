@@ -121,7 +121,7 @@
       const page = pages[pageIndex];
       container.replaceChildren(h('strong', {}, T(heading)), choices.length
         ? h('ul', {}, choices.map((index) => h('li', {}, page.options[index])))
-        : node('GigaChat не выбрал вариант.'), explanation ? h('p', {}, explanation) : null);
+        : node('GigaChat не выбрал вариант.'), explanation ? h('p', { class: 'practice-explanation' }, explanation) : null);
     }
 
     function renderGigaReply(reply) {
@@ -134,7 +134,7 @@
       }
       if (reply.incomplete) modelReview.append(node('GigaChat достиг лимита длины ответа.', { class: 'sub' }));
       if (reply.filtered) modelReview.append(node('GigaChat ограничил содержимое ответа.', { class: 'sub' }));
-      if (reply.tokens != null) modelReview.append(h('p', { class: 'sub' }, T('Токенов по данным GigaChat: {0}', reply.tokens)));
+      if (reply.tokens != null) modelReview.append(h('p', { class: 'sub giga-usage' }, T('Токенов по данным GigaChat: {0}', reply.tokens)));
     }
 
     function controls() {

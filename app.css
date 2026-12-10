@@ -762,6 +762,11 @@ header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-
 .giga-panel .giga-button { --accent: var(--giga-btn); --on-accent: #fff; }
 .giga-panel :focus-visible { outline-color: var(--giga-text); }
 .giga-panel .giga-result:not(:empty) { border-color: color-mix(in srgb, var(--giga-text) 30%, transparent); }
+.giga-result .practice-explanation { font-style: italic; }
+.giga-result .giga-usage {
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
+  font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
 .giga-panel [role="status"]:empty { display: none; }
 @media (prefers-color-scheme: dark) {
   #practice { background: #1f2229; }
