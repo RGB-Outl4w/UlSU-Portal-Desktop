@@ -1,5 +1,10 @@
 # Changelog / История изменений
 
+## Unreleased / Ещё не выпущено
+
+- The quiz assistant handles dropdown matching and short-answer questions, numbers choices from one, and remembers launcher placement as you move between questions. The Courses help button opens GigaChat setup, and the refreshed overlay has a collapsed request preview and reduced-motion support.
+- Помощник поддерживает сопоставление с выпадающими списками и краткие ответы, нумерует варианты с единицы и запоминает положение кнопки при переходе между вопросами. Кнопка помощи в курсах открывает подключение GigaChat. Предпросмотр запроса свёрнут по умолчанию, анимации учитывают настройку уменьшенного движения.
+
 ## 1.3.0-beta.8 — 2026-12-10 (pre-release)
 
 **English**

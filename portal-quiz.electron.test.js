@@ -12,6 +12,13 @@ const good = `<form id="responseform"><div class="que multichoice">
     <input id="b" type="radio" name="choice"><label for="b"><span class="answernumber">B.</span>Primary key</label>
   </div></div></form>`;
 const fixture = '<!doctype html><meta charset="utf-8"><title>Synthetic quiz</title>' + good;
+const menu = '<select><option value="0">Choose...</option><option value="hidden-id-1">First</option>'
+  + '<option value="hidden-id-2" selected>Second</option></select>';
+const matching = '<form id="responseform"><div class="que match"><div class="qtext">Match the terms</div>'
+  + '<table class="answer"><tr><td class="text">Alpha</td><td>' + menu + '</td></tr>'
+  + '<tr><td class="text">Beta</td><td>' + menu + '</td></tr></table></div></form>';
+const short = '<form id="responseform"><div class="que shortanswer"><div class="qtext">Name the measure</div>'
+  + '<input type="text" value="My draft" id="draft"></div></form>';
 const timer = setTimeout(() => { console.error('Quiz integration timed out'); app.exit(1); }, 20000);
 
 app.whenReady().then(async () => {
@@ -21,6 +28,8 @@ app.whenReady().then(async () => {
     if (action === 'status') return { connected: true };
     if (action === 'reviewPortal') {
       reviews.push(args.snapshot);
+      if (args.snapshot.kind === 'match') return { choices: [0, 1] };
+      if (args.snapshot.kind === 'short') return { answerText: 'Entropy' };
       return { choices: [1], explanation: 'A primary key uniquely identifies a row.', tokens: 80 };
     }
     return {};
@@ -40,7 +49,8 @@ app.whenReady().then(async () => {
       requestId: params.requestId,
       responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
-      body: Buffer.from(fixture).toString('base64'),
+      body: Buffer.from(fixture.replace(good, params.request.url.includes('page=1') ? matching
+        : params.request.url.includes('page=2') ? short : good)).toString('base64'),
     });
   });
   await command('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
@@ -95,6 +105,7 @@ app.whenReady().then(async () => {
   await until(() => node('lab-toggle'));
   assert.equal(await launcherStyle('background-color'), 'rgb(255, 225, 134)');
   assert.equal(await launcherStyle('color'), 'rgb(0, 0, 0)');
+  await until(async () => (await launcherStyle('transition-duration')).includes('0.14s'));
   const start = await center('lab-toggle');
   await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start });
   await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...start });
@@ -115,26 +126,52 @@ app.whenReady().then(async () => {
   assert.match(preview, /Which key identifies a row\?/);
   assert.doesNotMatch(preview, /hidden signal|private-value|B\./);
   assert.equal(reviews.length, 0);
+  assert.match(await html('lab-disclose'), /aria-expanded="false"/);
+  await click('lab-disclose');
+  assert.match(await html('lab-disclose'), /aria-expanded="true"/);
+  await click('lab-disclose');
+  assert.match(await html('lab-disclose'), /aria-expanded="false"/);
   await click('lab-review');
   await until(async () => (await html('lab-result'))?.includes('A primary key uniquely identifies a row.'));
   assert.equal(reviews.length, 1);
   assert.equal(await contents.executeJavaScript('document.querySelector("#a").checked && !document.querySelector("#b").checked'), true);
   await click('lab-close');
+  await until(async () => /^<aside[^>]*\bhidden/.test(await html('lab-panel')));
   await click('lab-toggle');
   assert.match(await html('lab-result'), /Primary key/);
   assert.equal(reviews.length, 1);
 
   await click('lab-close');
+  await until(async () => /^<aside[^>]*\bhidden/.test(await html('lab-panel')));
   await contents.executeJavaScript(`document.querySelector('.que').after(document.querySelector('.que').cloneNode(true)); 0`);
   await click('lab-toggle');
-  await until(async () => (await html('lab-status'))?.includes('one visible choice question'));
+  await until(async () => (await html('lab-status'))?.includes('cannot be previewed'));
   assert.match(await html('lab-review'), /disabled/);
   assert.equal(reviews.length, 1);
+
+  await win.loadURL(attempt + '&page=1');
+  await until(async () => (await html('lab-prompt'))?.includes('A. Alpha'));
+  assert.deepEqual(await center('lab-toggle'), drop);
+  assert.doesNotMatch(await html('lab-prompt'), /Choose\.\.\.|hidden-id/);
+  await click('lab-review');
+  await until(async () => (await html('lab-result'))?.includes('Beta → Second'));
+  if (process.env.ULPORTAL_QUIZ_SCREENSHOT) {
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    require('node:fs').writeFileSync(process.env.ULPORTAL_QUIZ_SCREENSHOT, (await contents.capturePage()).toPNG());
+  }
+  assert.equal(await contents.executeJavaScript('document.querySelector("select").selectedIndex'), 2);
+
+  await win.loadURL(attempt + '&page=2');
+  await until(async () => (await html('lab-prompt'))?.includes('Name the measure'));
+  assert.doesNotMatch(await html('lab-prompt'), /My draft/);
+  await click('lab-review');
+  await until(async () => (await html('lab-result'))?.includes('Entropy'));
+  assert.equal(await contents.executeJavaScript('document.querySelector("#draft").value'), 'My draft');
 
   // Synthetic navigation is intercepted as well, including unrelated Moodle routes.
   await win.loadURL(`${origin}/mod/quiz/review.php?attempt=42`);
   assert.equal(await node('lab-toggle'), null);
-  assert.equal(reviews.length, 1);
+  assert.equal(reviews.length, 3);
   accent = '#0d45ca';
   await win.loadURL(attempt);
   assert.equal(await launcherStyle('background-color'), 'rgb(13, 69, 202)');

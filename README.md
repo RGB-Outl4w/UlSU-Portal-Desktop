@@ -97,7 +97,7 @@ The app reads Moodle pages and printable books, section descriptions and labels,
 
 ### Quiz assistant and GigaChat (1.3.0 beta)
 
-In **Courses**, open a Moodle quiz and start the attempt yourself. Open the floating **AI** button, check the question and choices in the request preview, and select **Ask GigaChat**. The first version supports pages with one visible single-choice, multiple-choice, or true/false question. Review other question types manually. GigaChat shows its suggestion in the assistant panel. Answering, moving between pages, and submitting remain in Moodle. Use the assistant where your course permits AI assistance and you can share the displayed text.
+Use the **?** button next to a quiz in **Courses** for the connection guide and personal key setup. Start the attempt in Moodle, open the floating **AI** button, and expand the request preview to see what **Ask GigaChat** will send. The assistant supports pages with one visible single-choice, multiple-choice, true/false, matching question with a shared answer list, or short-answer question. GigaChat shows its suggestion in the assistant panel. Your selections and typed answers stay in Moodle. Use the assistant where your course permits AI assistance and you can share the displayed text.
 
 Open **Settings → Practice quiz**. If the portal sign-in window opens, close it to reach Settings. The two built-in database questions are a test bench for the assistant. **Check offline** works without a university session, internet connection, or AI account.
 

@@ -11,15 +11,6 @@
 @media (prefers-color-scheme: dark) {
   :host { --surface: #222630; --quiet: #282e39; --text: #f0f3f8; --muted: #bac5d8; --line: #424a5a; --accent: #3866bf; }
 }
-:host(.portal-quiz) { --accent: #136b59; }
-:host(.portal-quiz) #lab-result { border-inline-start: 3px solid var(--accent); }
-@media (prefers-reduced-motion: no-preference) {
-  :host(.portal-quiz) #lab-panel:not([hidden]) { animation: quiz-panel-in 150ms ease-out; }
-  @keyframes quiz-panel-in {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-}
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
 button:disabled { opacity: .65; cursor: default; }
@@ -30,7 +21,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #6f9aff; outlin
   box-shadow: 0 6px 20px #111f3550; touch-action: none; font-weight: 700;
 }
 :host(.portal-quiz) #lab-toggle {
-  padding: 0; background: transparent; box-shadow: none; cursor: grab; user-select: none;
+  padding: 0; background: transparent; box-shadow: none; cursor: grab; user-select: none; z-index: 1061;
 }
 :host(.portal-quiz) #lab-toggle:focus-visible {
   outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #121a24;
@@ -45,7 +36,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #6f9aff; outlin
     box-shadow: inset 0 0 0 2px #ffffff73, 0 7px 20px #0f172a78;
   }
 }
-#lab-toggle:active .launcher-face {
+#lab-toggle:is(:active, [data-pressing]) .launcher-face {
   box-shadow: inset 0 0 0 2px currentColor, 0 2px 6px #0f172a65;
 }
 :host(.portal-quiz) #lab-toggle[data-dragging] { cursor: grabbing; }
@@ -54,7 +45,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #6f9aff; outlin
 }
 @media (prefers-reduced-motion: no-preference) {
   .launcher-face { transition: transform 140ms ease-out, box-shadow 140ms ease-out; }
-  #lab-toggle:active .launcher-face { transform: scale(.93); }
+  #lab-toggle:is(:active, [data-pressing]) .launcher-face { transform: scale(.93); }
   #lab-toggle[data-dragging] .launcher-face { transform: scale(1.08); }
 }
 #lab-panel {
@@ -77,3 +68,56 @@ ul { margin: 4px 0; padding-inline-start: 20px; }
 .explanation { font-style: italic; }
 .usage { margin-top: 6px; color: var(--muted); font: 12px/1.5 ui-monospace, "Cascadia Mono", monospace; }
 #lab-result:empty, #lab-status:empty { display: none; }
+
+:host(.portal-quiz) #lab-panel {
+  display: flex; flex-direction: column; width: min(394px, calc(100vw - 32px)); overflow: hidden;
+  background: var(--surface); color: var(--text); border-radius: 17px;
+}
+:host(.portal-quiz) #lab-panel header {
+  position: relative; align-items: center; padding: 14px 14px 14px 18px; flex: none;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--quiz-accent) 15%, var(--surface)), var(--surface));
+}
+:host(.portal-quiz) #lab-panel .body {
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 13px 15px 15px;
+}
+#lab-provider { font-size: 11px; font-weight: 650; color: var(--muted); margin-top: 2px; }
+:host(.portal-quiz) #lab-scope { font-size: 12px; }
+:host(.portal-quiz) #lab-close { min-width: 34px; min-height: 34px; border: 1px solid var(--line); }
+#lab-preview { border: 1px solid var(--line); border-radius: 11px; }
+#lab-disclose {
+  width: 100%; padding: 9px 12px; display: flex; align-items: center; justify-content: space-between;
+  border: 0; border-radius: 10px; background: transparent; color: var(--text); text-align: start; font-weight: 650;
+}
+#lab-disclose::after {
+  content: ''; width: 7px; height: 7px; margin-inline-start: 8px; border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+#lab-disclose[aria-expanded="true"]::after { transform: rotate(225deg); }
+#lab-payload { display: grid; grid-template-rows: 0fr; opacity: 0; }
+#lab-disclose[aria-expanded="true"] + #lab-payload { grid-template-rows: 1fr; opacity: 1; }
+#lab-payload > div { min-height: 0; overflow: hidden; }
+#lab-prompt { margin: 0 8px 8px; }
+:host(.portal-quiz) .actions #lab-review {
+  background: var(--quiz-accent); color: var(--quiz-on-accent); font-weight: 650; border-radius: 10px;
+}
+:host(.portal-quiz) .actions:has(> [hidden] + [hidden]) { display: none; }
+:host(.portal-quiz) #lab-result {
+  border: 1px solid var(--line); border-inline-start: 3px solid var(--quiz-accent); border-radius: 11px;
+}
+:host(.portal-quiz) #lab-result li + li { margin-top: 5px; }
+.quiz-answer { margin-block: 4px; font-weight: 650; }
+[data-working] header::after {
+  content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--quiz-accent);
+}
+:host(.portal-quiz) :is(#lab-close, #lab-disclose):hover,
+:host(.portal-quiz) .actions button:not(:disabled):hover { filter: brightness(1.12); }
+@media (prefers-reduced-motion: no-preference) {
+  #lab-payload { transition: grid-template-rows 180ms ease, opacity 180ms ease; }
+  #lab-disclose::after { transition: transform 180ms ease; }
+  :host(.portal-quiz) :is(#lab-close, #lab-disclose, .actions button) { transition: filter 120ms, scale 120ms; }
+  :host(.portal-quiz) :is(#lab-close, #lab-disclose, .actions button):active { scale: .98; }
+  :host(.portal-quiz) #lab-result:not(:empty) { animation: quiz-result-in 180ms ease-out; }
+  [data-working] header::after { animation: quiz-progress 1.2s ease-in-out infinite alternate; transform-origin: left; }
+  @keyframes quiz-result-in { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes quiz-progress { from { transform: scaleX(.20); } to { transform: scaleX(1); } }
+}

@@ -32,7 +32,7 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
 
   ipcMain.handle('portalQuiz:preview', async (event, snapshot) => {
     const owner = current(event);
-    if (!owner || running?.owner === owner) return { error: 'unsupported' };
+    if (!owner || (running?.owner === owner && owner.ticket === running.ticket)) return { error: 'unsupported' };
     owner.ticket = null;
     const generation = owner.generation;
     const url = event.senderFrame.url;
@@ -44,7 +44,18 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
     if (!status.connected) return { error: status.error || 'disconnected', prompt: page.prompt };
     const id = randomUUID();
     owner.ticket = { id, page, lang, url };
-    return { id, prompt: page.prompt, options: page.options };
+    return { id, prompt: page.prompt, options: page.options, rows: page.rows };
+  });
+
+  ipcMain.on('portalQuiz:remember', (event, state) => {
+    const owner = current(event);
+    if (!owner || !state) return;
+    if (Number.isFinite(state.left) && Number.isFinite(state.top)) {
+      owner.position = { left: state.left, top: state.top };
+    }
+    if (typeof state.open === 'boolean') {
+      owner.openAttempt = state.open ? new URL(event.senderFrame.url).searchParams.get('attempt') : null;
+    }
   });
 
   ipcMain.handle('portalQuiz:review', async (event, id) => {
@@ -81,14 +92,19 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
     contents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) invalidate(); });
     contents.once('destroyed', () => { invalidate(); windows.delete(id); });
     contents.on('did-finish-load', () => {
-      if (!isAttempt(contents.getURL())) return;
+      const url = contents.getURL();
+      if (!isAttempt(url)) {
+        owner.openAttempt = null;
+        return;
+      }
       const copy = text[getLang() === 'en' ? 'en' : 'ru'];
       const palette = launcherPalette(getAccent());
+      const open = owner.openAttempt === new URL(url).searchParams.get('attempt');
       const code = `(() => {
         const module = { exports: {} };
         ${source}
         globalThis.UlPortalQuizSource = module.exports;
-        globalThis.ulPortalQuizConfig = ${JSON.stringify({ css, copy, palette })};
+        globalThis.ulPortalQuizConfig = ${JSON.stringify({ css, copy, palette, position: owner.position, open })};
         ${overlay}
       })()`;
       contents.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => {});

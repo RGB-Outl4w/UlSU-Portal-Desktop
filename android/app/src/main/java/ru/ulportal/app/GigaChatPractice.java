@@ -168,10 +168,11 @@ public class GigaChatPractice extends Plugin {
         }
         JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
         JSONObject quiz = new JSONObject(asset("practice-quiz.json"));
-        String format = singleChoice(page) ? "singleFormat" : "format";
+        boolean shortAnswer = "short".equals(page.optString("kind"));
         JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", quiz.getInt("maxOutputTokens"))
-            .put("temperature", 0.1).put("response_format", quiz.getJSONObject(format))
+            .put("temperature", 0.1)
             .put("messages", new JSONArray().put(message));
+        if (!shortAnswer) payload.put("response_format", quiz.getJSONObject(singleChoice(page) ? "singleFormat" : "format"));
         JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
         return reviewResult(reply, page);
     }
@@ -183,9 +184,12 @@ public class GigaChatPractice extends Plugin {
         Object raw = message == null ? null : message.opt("content");
         String content = raw instanceof String ? ((String) raw).trim() : "";
         JSObject result;
-        try { result = suggestion(content, page); }
+        try {
+            result = "short".equals(page.optString("kind")) ? result("answerText", content.substring(0, Math.min(2000, content.length())))
+                : suggestion(content, page);
+        }
         catch (JSONException error) { result = result("error", "response"); }
-        if (result.has("error")) result = result("message", content);
+        if (result.has("error")) result = result("message", page.optBoolean("oneBased") ? "" : content);
         JSONObject usage = reply.optJSONObject("usage");
         Object count = usage == null ? null : usage.opt("total_tokens");
         if (count instanceof Integer && (Integer) count >= 0) result.put("tokens", count);
@@ -201,17 +205,20 @@ public class GigaChatPractice extends Plugin {
         if (content.length() > 2000) return result("error", "response");
         JSONObject answer = new JSONObject(content.trim().replaceFirst("(?is)^```(?:json)?\\s*(.*?)\\s*```$", "$1"));
         boolean single = singleChoice(page);
+        boolean matching = "match".equals(page.optString("kind"));
+        int offset = page.optBoolean("oneBased") ? 1 : 0;
         Object raw = answer.opt("choices");
         if (!single && !(raw instanceof JSONArray)) return result("error", "response");
         JSONArray entries = raw instanceof JSONArray ? (JSONArray) raw : new JSONArray().put(raw);
         if (single && answer.has("choice")) {
             Object choice = answer.opt("choice");
             entries = new JSONArray();
-            if (!Integer.valueOf(-1).equals(choice) && !"-1".equals(choice)) entries.put(choice);
+            if (!String.valueOf(offset - 1).equals(String.valueOf(choice))) entries.put(choice);
         }
         Object explanation = answer.opt("explanation");
         int optionCount = page.getJSONArray("options").length();
-        if (entries.length() > (single ? 1 : optionCount) || (!answer.isNull("explanation") && !(explanation instanceof String))) {
+        if ((matching ? entries.length() != page.getJSONArray("rows").length() : entries.length() > (single ? 1 : optionCount))
+            || (!answer.isNull("explanation") && !(explanation instanceof String))) {
             return result("error", "response");
         }
         HashSet<Integer> used = new HashSet<>();
@@ -219,11 +226,16 @@ public class GigaChatPractice extends Plugin {
         for (int i = 0; i < entries.length(); i++) {
             Object value = entries.opt(i);
             int choice = value instanceof Integer ? (Integer) value
-                : value instanceof String && ((String) value).matches("[0-9]") ? Integer.parseInt((String) value) : -1;
-            if (choice < 0 || choice >= optionCount || !used.add(choice)) return result("error", "response");
+                : value instanceof String && ((String) value).matches("[0-9]{1,2}") ? Integer.parseInt((String) value) : -2;
+            if (choice < 0) return result("error", "response");
+            choice -= offset;
+            if (choice < (matching ? -1 : 0) || choice >= optionCount || (!matching && !used.add(choice))) return result("error", "response");
             choices.put(choice);
         }
-        return result("choices", choices).put("explanation", explanation instanceof String ? ((String) explanation).trim() : "");
+        String detail = explanation instanceof String ? ((String) explanation).trim() : "";
+        if (offset > 0) detail = detail.replaceFirst(
+            "(?iu)^((?:the )?(?:correct )?answer\\s*(?:is|[:—–-])\\s*|(?:правильный )?ответ\\s*[:—–-]\\s*)[0-9]{1,2}[.):]\\s+", "$1");
+        return result("choices", choices).put("explanation", detail);
     }
 
     private JSONArray pages(String lang) throws IOException, JSONException {
