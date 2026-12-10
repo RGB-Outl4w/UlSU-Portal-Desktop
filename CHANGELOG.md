@@ -1,6 +1,6 @@
 # Changelog / История изменений
 
-## Unreleased / Не выпущено
+## 1.3.0-beta.6 — 2026-12-10 (pre-release)
 
 **English**
 - The Study Assistant’s template and topic menus follow the app theme.
