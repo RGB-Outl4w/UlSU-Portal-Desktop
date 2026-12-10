@@ -26,7 +26,7 @@ function samplePdf(content) {
 
 app.whenReady().then(async () => {
   nativeTheme.themeSource = 'dark';
-  const win = new BrowserWindow({ show: false, width: 390, height: 820, useContentSize: true });
+  const win = new BrowserWindow({ show: false, width: 390, height: 820, useContentSize: true, webPreferences: { backgroundThrottling: false } });
   win.webContents.on('console-message', (event) => {
     if (event.level === 'error') console.error(event.message);
   });
@@ -215,6 +215,16 @@ app.whenReady().then(async () => {
     const verifyUi = async () => {
       const calls = [];
       let back;
+      let finishRead;
+      let rejectFile;
+      window.settleStudyMotion = async (dialog) => {
+        const animations = dialog.getAnimations();
+        await Promise.race([
+          Promise.allSettled(animations.map((animation) => animation.finished)),
+          new Promise((resolve) => setTimeout(resolve, 320)),
+        ]);
+        for (const animation of animations) if (animation.playState === 'running') animation.finish();
+      };
       localStorage.setItem('notice-v1', '1');
       localStorage.setItem('lang', 'en');
       const noop = () => {};
@@ -223,8 +233,10 @@ app.whenReady().then(async () => {
         onBack: (callback) => { back = callback; }, onSession: noop, onUnread: noop, onNavigate: noop, onSignedIn: noop,
         onUpdateProgress: noop,
         get: async () => { throw new Error('OFFLINE'); }, ajax: async () => { throw new Error('OFFLINE'); },
+        file: () => new Promise((_, reject) => { rejectFile = reject; }),
         studyRead: async (_id, url) => {
           if (url.endsWith('?id=2')) throw new Error('STUDY_RESTRICTED');
+          await new Promise((resolve) => { finishRead = resolve; });
           return {
             url, type: 'text/html', bytes: new TextEncoder().encode('<div role="main"><p>Реальные учебные данные</p></div>'),
           };
@@ -242,6 +254,15 @@ app.whenReady().then(async () => {
         document.head.append(script);
       });
       await new Promise((resolve) => setTimeout(resolve, 100));
+      window.portal.platform = 'win32';
+      const readFile = openFile({ name: 'Local fixture.pdf', url: 'https://portal.ulsu.ru/pluginfile.php/1/mod_resource/content/1/fixture.pdf' }, 'pdf');
+      const loading = document.querySelector('#reader-body .reader-loading[role="status"]');
+      const fileLoading = loading?.textContent === 'Loading file…' && !!loading.querySelector('.reader-loading-track');
+      rejectFile(new Error('Fixture file failure'));
+      await readFile;
+      const loaderCleared = !document.querySelector('#reader-body .reader-loading');
+      document.querySelector('#reader').close();
+      window.portal.platform = 'android';
       ui.course.tab = 'content';
       const course = views.course.render({ sections: [{ id: 'section-1', name: 'Databases', summary: '<p>Цель</p>', activities: [
         { name: '1.1 Data', type: 'page', url: 'https://portal.ulsu.ru/mod/page/view.php?id=1' },
@@ -254,6 +275,8 @@ app.whenReady().then(async () => {
       const beforeFocus = document.activeElement === opener;
       opener.click();
       const dlg = document.querySelector('#study');
+      const entry = dlg.getAnimations().some((animation) => animation.transitionProperty === 'transform');
+      await window.settleStudyMotion(dlg);
       if (!dlg.querySelector('button#study-template[aria-haspopup="menu"]')) throw new Error('Task templates must open the themed menu');
       const topic = dlg.querySelector('#study-topic');
       topic.click();
@@ -263,8 +286,13 @@ app.whenReady().then(async () => {
       dlg.querySelectorAll('#ctx button')[1].click();
       const picks = dlg.querySelectorAll('input:checked').length;
       const buttons = () => [...dlg.querySelectorAll('button')];
-      buttons().find((button) => button.textContent === 'Extract text').click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      const extract = buttons().find((button) => button.textContent === 'Extract text');
+      extract.click();
+      const activity = dlg.querySelector('.study-activity[role="status"]');
+      const extracting = activity?.textContent === 'Extracting…' && !activity.hidden && extract.hidden;
+      finishRead();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const activityCleared = activity?.hidden && !extract.hidden;
       const preview = dlg.querySelector('textarea[readonly]').value;
       const withinViewport = dlg.getBoundingClientRect().width <= innerWidth && dlg.scrollWidth <= dlg.clientWidth;
       buttons().find((button) => button.textContent === 'Copy and open ChatGPT').click();
@@ -272,12 +300,23 @@ app.whenReady().then(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       const closeEvent = new Promise((resolve) => dlg.addEventListener('close', resolve, { once: true }));
       back();
+      const exitDisplay = getComputedStyle(dlg).display;
+      const closingAnimations = dlg.getAnimations();
+      const exit = exitDisplay === 'flex' && !!dlg.childElementCount && closingAnimations.length > 0;
       await Promise.race([closeEvent, new Promise((resolve) => setTimeout(resolve, 2000))]);
-      return { picks, preview, withinViewport, calls, backClosesMenu, closed: !dlg.open && !dlg.childElementCount,
+      await window.settleStudyMotion(dlg);
+      return { picks, preview, withinViewport, calls, backClosesMenu, fileLoading, loaderCleared, entry, exit,
+        extracting, activityCleared, closed: !dlg.open && !dlg.childElementCount,
         open: dlg.open, retained: dlg.childElementCount, dialogs: [...document.querySelectorAll('dialog[open]')].map((el) => el.id),
         restored: document.activeElement === opener, beforeFocus, focused: document.activeElement?.outerHTML.slice(0, 120) };
     };
     const ui = await win.webContents.executeJavaScript('(' + verifyUi.toString() + ')()');
+    assert.equal(ui.fileLoading, true);
+    assert.equal(ui.loaderCleared, true);
+    assert.equal(ui.entry, true);
+    assert.equal(ui.exit, true);
+    assert.equal(ui.extracting, true);
+    assert.equal(ui.activityCleared, true);
     assert.equal(ui.picks, 2);
     assert.equal(ui.backClosesMenu, true);
     assert.match(ui.preview, /Explain the material[\s\S]*<material id="S1">[\s\S]*Реальные учебные данные/);
@@ -302,6 +341,7 @@ app.whenReady().then(async () => {
       });
       openers[0].click();
       const dialog = document.querySelector('#study');
+      await window.settleStudyMotion(dialog);
       const style = getComputedStyle(dialog);
       const background = style.backgroundColor;
       const opacity = style.opacity;
@@ -320,6 +360,7 @@ app.whenReady().then(async () => {
       const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
       dialog.close();
       await closed;
+      await window.settleStudyMotion(dialog);
       return { viewport: innerWidth, gaps, background, menuBackground, keyboardSelection, opacity, initiallyHidden, height, fits };
     };
     const layouts = [];
@@ -341,8 +382,9 @@ app.whenReady().then(async () => {
     }
 
     win.setContentSize(390, 650);
-    await win.webContents.executeJavaScript(`(() => {
+    await win.webContents.executeJavaScript(`(async () => {
       document.querySelector('.study-section-action button').click();
+      await window.settleStudyMotion(document.querySelector('#study'));
       document.querySelector('#study-template').scrollIntoView({ block: 'end' });
     })()`);
     const openerPosition = () => win.webContents.executeJavaScript(`(() => {
@@ -366,6 +408,24 @@ app.whenReady().then(async () => {
     assert.equal(Math.round(after.menu - before.menu), after.opener - before.opener, 'menu should follow its opener on scroll');
     await clickOpener();
     assert.equal(await win.webContents.executeJavaScript("document.querySelector('#ctx:popover-open') === null"), true, 'second tap closes the menu');
+    await win.webContents.executeJavaScript(`(async () => {
+      const dialog = document.querySelector('#study');
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      await window.settleStudyMotion(dialog);
+    })()`);
+    await debuggerClient.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    const reduced = await win.webContents.executeJavaScript(`(async () => {
+      document.querySelector('.study-section-action button').click();
+      const dialog = document.querySelector('#study');
+      const opens = dialog.open && dialog.getAnimations().length === 0;
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      return opens && dialog.getAnimations().length === 0 && !dialog.childElementCount;
+    })()`);
+    assert.equal(reduced, true, 'reduced motion should open and close without transitions');
     console.log('Study Assistant tests passed');
     app.exit(0);
   } catch (e) {
