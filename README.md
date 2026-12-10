@@ -54,7 +54,7 @@ Real screenshots of the app. Names, the group and the avatar are replaced with s
 
 ## Install
 
-Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**. Beta builds are listed under [Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases).
+Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**.
 
 | Your device | File |
 |---|---|

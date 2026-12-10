@@ -1,6 +1,6 @@
 # Changelog / История изменений
 
-## 1.3.0
+## 1.3.0 — 2026-12-11
 
 **English**
 - **Stay on top of classes and deadlines.** Add the Android timetable widget for the next class, even offline. Enable deadline reminders and course grade alerts in Settings.

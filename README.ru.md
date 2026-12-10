@@ -54,7 +54,7 @@
 
 ## Установка
 
-Скачайте из **[последнего стабильного выпуска](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**. Бета-версии доступны в разделе [Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases).
+Скачайте из **[последнего стабильного выпуска](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**.
 
 | Ваше устройство | Файл |
 |---|---|
