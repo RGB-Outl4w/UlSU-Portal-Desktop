@@ -215,6 +215,8 @@ app.whenReady().then(async () => {
   assert.equal(await launcherStyle('transition-duration'), '0s');
 
   win.setContentSize(884, 360);
+  await until(async () => (await contents.executeJavaScript('innerHeight')) === 360
+    && (await bounds('lab-toggle')).bottom <= 360);
   await click('lab-toggle');
   await until(async () => (await html('lab-prompt'))?.includes('Primary key'));
   await click('lab-disclose');
