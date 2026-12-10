@@ -2868,7 +2868,7 @@ Object.assign(views, {
           h('img', { src: 'logo.svg', alt: '' }),
           h('div', {},
             h('h2', {}, T('УлГУ · Портал студента')),
-            h('p', {}, T('Неофициальное настольное приложение для portal.ulsu.ru')),
+            h('p', {}, T('Неофициальное приложение для portal.ulsu.ru')),
             h('span', { class: 'pill' }, T('Версия {0}', a.version)))),
 
         updateCard(),
@@ -2889,7 +2889,7 @@ Object.assign(views, {
 
         h('div', { class: 'card pane' },
           paneHead('plan', T('Правовая информация')),
-          h('p', { class: 'sub' }, T('Неофициальный проект. Не связан с УлГУ и не одобрен университетом. Данные хранятся только на вашем устройстве и на самом портале.')),
+          h('p', { class: 'sub' }, T('Неофициальный проект для портала УлГУ. В политике конфиденциальности описано, какие данные приложение хранит и отправляет, в том числе при подключении GigaChat.')),
           h('div', { class: 'about-btns' },
             docBtn(T('Политика конфиденциальности'), 'PRIVACY.md'),
             docBtn(T('Лицензия MIT'), 'LICENSE'),
@@ -3134,6 +3134,7 @@ function dashGrid(uid, tiles) {
 
 const cache = {};
 let current = 'today';
+let aboutReturn = 'today';
 const msg = (text, cls = '') => h('div', { class: 'msg ' + cls }, text);
 
 // One place turns IPC errors into text people can read.
@@ -3388,7 +3389,9 @@ portal.onSignedIn(() => show(current, true)); // whatever failed while signed ou
 
 // Disk copy first (instant, also offline), then the network; the fresh result repaints quietly.
 async function show(name, reload = false) {
+  if (name === 'about' && current !== 'about') aboutReturn = current;
   current = name;
+  $('#about-back').hidden = name !== 'about';
   const tab = views[name].parent || name; // sub-screens (a course) keep their sidebar tab highlighted
   document.querySelectorAll('#nav [data-view], #tabbar [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === tab));
   document.body.classList.remove('sheet');
@@ -3933,6 +3936,7 @@ portal.onBack?.(() => {
   if (dlg && !dlg.contains(pop)) return dlg.close();
   if (pop) return pop.hidePopover();
   if (document.body.classList.contains('sheet')) return document.body.classList.remove('sheet');
+  if (current === 'about') return show(aboutReturn);
   const back = $('#content .split.detail .split-back');
   if (back) return back.click();
   if (views[current].parent) return show(views[current].parent);
@@ -3953,6 +3957,7 @@ show(current);
 setTimeout(() => { if (!cache.calendar) loadMonth(new Date().getFullYear(), new Date().getMonth()).catch(() => {}); }, 15000);
 firstRunNotice();
 $('#about-btn').addEventListener('click', () => show('about'));
+$('#about-back').addEventListener('click', () => show(aboutReturn));
 
 // Keep the Today "now / next pair" banner live without re-rendering the whole screen.
 setInterval(() => {

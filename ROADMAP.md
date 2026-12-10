@@ -7,7 +7,7 @@ Legend: **AJAX** = `/lib/ajax/service.php` with sesskey (works), **HTML** = scra
 
 ## Proposed v1.3.x release sequence
 
-The current baseline is 1.2.12. Keep feature work under **Unreleased** until its target release is cut.
+The current stable release is 1.2.12. Version 1.3.0-beta.9 is available for testing. Keep feature work under **Unreleased** until its target release is cut.
 
 | Release | Scope | Dependencies and acceptance |
 |---|---|---|
@@ -20,6 +20,14 @@ The Chromium extension runs one content script inside Moodle and combines topic 
 Implementation order: wire contextual actions and the bilingual editor into `app.js`, `index.html`, `app.css`, and `i18n.js`. Extract through `study.js` using the existing structured course model and `parse.js` text conversion. Keep privileged requests bounded and uncached through `study-source.js`, Electron's preload and main process, and the Android bridge and plugin. Stage identical extraction assets in both build paths and test selection, parsers, cancellation, and fallbacks before proposing a release.
 
 Defer OCR, transcripts, advanced collections, and additional export formats. The optional GigaChat quiz pilot is included in 1.3.0-beta.8 and uses a personal API key and a per-question preview on desktop and Android. Verify the signed-in flow on both platforms before stable. Attempt controls and broader AI integrations are separate follow-ups. Cut a release version on the release PR, then tag the merged commit and verify the four platform builds using the existing release workflow.
+
+### Stable 1.3.0 release checklist
+
+- **About and release notes.** About reads the installed version automatically. In the release PR, align `package.json` and `package-lock.json`, and write a bilingual 1.3.0 changelog entry covering the full change since 1.2.12. Keep native assignment submission in the delayed items.
+- **Bilingual READMEs.** Update the static version badges and remove beta labels from the widget, reminders, grade alerts, and Study Assistant once they ship in stable. Update the quiz assistant label according to its verified release status. Keep the key setup and supported question types in sync with the shipped UI.
+- **Privacy and notices.** Update the beta labels in both privacy policies for features that ship in stable. Update the English link to the GigaChat section if its heading changes. Keep the disclosures about opt-in question sharing and key storage, and verify third-party notices against the bundled dependencies.
+- **Website.** In [the GitHub Pages source](docs/index.html), update the static version fallback from 1.2.8 and add bilingual feature summaries for the widget, reminders, grade alerts, and Study Assistant. If the GigaChat pilot qualifies for stable, explain the personal key and preview before sending in the features and privacy sections. Replace the website's broad data-stays-local wording with the actual sharing described in the privacy policies.
+- **Publication and update checks.** Keep the site's `/releases/latest` links for stable. After publication, confirm the badge, version, and Windows, Apple Silicon, Intel, and Android download buttons resolve to 1.3.0. Test upgrading from both 1.2.12 and the beta, including the signed Android APK. Keep the existing Play Protect and macOS first-launch guidance until testing or signing changes warrant an update.
 
 ---
 

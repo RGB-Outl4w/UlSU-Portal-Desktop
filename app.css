@@ -144,6 +144,7 @@ header {
 /* the strip above main is the window's drag area, next to the native caption buttons */
 main::before { content: ""; position: fixed; top: 0; left: var(--side-w); right: 140px; height: 44px; -webkit-app-region: drag; transition: left var(--t) var(--ease); }
 header h1 { font-size: 24px; font-weight: 650; margin: 0; flex: 1; letter-spacing: -.01em; }
+#about-back { -webkit-app-region: no-drag; }
 #tools { display: flex; gap: 8px; align-items: center; }
 /* A tablet held upright or a small window: the tools get their own row under the title, wrapping as needed. */
 @media (min-width: 760px) and (max-width: 1099px) {
@@ -704,19 +705,21 @@ header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-
   width: min(720px, calc(100vw - 24px)); max-width: none; max-height: 90dvh; padding: 0;
   border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); color: var(--text);
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45); overflow: hidden;
+}
+@media (prefers-color-scheme: dark) { #reader, #study { background: #1f2229; } }
+:is(#study, #practice) {
   display: none; flex-direction: column; transform: translateY(12px) scale(.985);
   transition: transform .22s var(--ease), overlay .22s allow-discrete, display .22s allow-discrete;
 }
-@media (prefers-color-scheme: dark) { #reader, #study { background: #1f2229; } }
-#study[open] { display: flex; transform: none; }
-#study::backdrop {
+:is(#study, #practice)[open] { display: flex; transform: none; }
+:is(#study, #practice)::backdrop {
   background: rgba(10, 14, 25, .35); opacity: 0;
   transition: opacity .22s ease, overlay .22s allow-discrete, display .22s allow-discrete;
 }
-#study[open]::backdrop { opacity: 1; }
+:is(#study, #practice)[open]::backdrop { opacity: 1; }
 @starting-style {
-  #study[open] { transform: translateY(12px) scale(.985); }
-  #study[open]::backdrop { opacity: 0; }
+  :is(#study, #practice)[open] { transform: translateY(12px) scale(.985); }
+  :is(#study, #practice)[open]::backdrop { opacity: 0; }
 }
 .study-body { display: grid; grid-auto-rows: max-content; gap: 12px; padding: 16px; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .study-body p { margin: 0; overflow-wrap: anywhere; }
@@ -755,9 +758,8 @@ header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-
   border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--card); color: var(--text);
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .45); overflow: hidden;
 }
-#practice[open] { display: flex; flex-direction: column; }
-#practice::backdrop { background: rgba(10, 14, 25, .35); }
 #practice-open { width: 100%; margin-bottom: 6px; }
+.practice-options, .practice-result > * { animation: rise .18s var(--ease) both; }
 .practice-question { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--r); padding: 10px; }
 .practice-question legend { max-width: 100%; padding-inline: 5px; font-size: 15px; font-weight: 650; }
 .practice-options { margin-top: 6px; }

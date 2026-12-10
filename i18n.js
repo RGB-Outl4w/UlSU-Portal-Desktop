@@ -484,14 +484,14 @@ const EN = {
   '{0} курс': 'year {0}',
 
   // about, legal, first run
-  'Неофициальное настольное приложение для portal.ulsu.ru': 'Unofficial desktop app for portal.ulsu.ru',
+  'Неофициальное приложение для portal.ulsu.ru': 'Unofficial app for portal.ulsu.ru',
   'Версия {0}': 'Version {0}',
   'Автор': 'Author',
   'Сургутский Максим Эдуардович': 'Maksim Surgutskii',
   'студент группы ИС-О-25/1': 'student, group ИС-О-25/1',
   'Работает на': 'Runs on',
   'Правовая информация': 'Legal',
-  'Неофициальный проект. Не связан с УлГУ и не одобрен университетом. Данные хранятся только на вашем устройстве и на самом портале.': 'Unofficial project. Not affiliated with or endorsed by ULSU. Your data stays on your device and on the portal itself.',
+  'Неофициальный проект для портала УлГУ. В политике конфиденциальности описано, какие данные приложение хранит и отправляет, в том числе при подключении GigaChat.': 'Unofficial project for the ULSU portal. The privacy policy explains what the app stores and sends, including when you connect GigaChat.',
   'Политика конфиденциальности': 'Privacy policy',
   'Лицензия MIT': 'MIT License',
   'Отказ от ответственности': 'Disclaimer',

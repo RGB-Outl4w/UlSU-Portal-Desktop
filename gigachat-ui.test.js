@@ -53,6 +53,7 @@ app.whenReady().then(async () => {
       };
       $('[popovertarget="settings"]').click();
       $('#practice-open').click();
+      const opening = $('#practice').getAnimations().some((animation) => animation.transitionProperty === 'transform');
       await wait(() => $('.practice-question input'));
       $('.practice-question input').click();
       button('Check offline').click();
@@ -88,10 +89,11 @@ app.whenReady().then(async () => {
       const reused = button('Ask GigaChat').disabled && $('.giga-result li')?.textContent === modelAnswer;
       button('Disconnect GigaChat').click();
       await wait(() => button('Ask GigaChat').disabled && button('Disconnect GigaChat').hidden);
-      return { local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved,
+      return { opening, local, offlineDisabled, clearedKeyInput, prompt, stopped, modelAnswer, unsafeRendered, selectionPreserved,
         fits, next, restored, reused, fallback, fallbackPlain, explanationStyle, tokenFont };
     };
     const result = await win.webContents.executeJavaScript(`(${smoke.toString()})()`);
+    assert.equal(result.opening, true);
     assert.match(result.local, /Primary key/);
     assert.equal(result.offlineDisabled, true);
     assert.equal(result.clearedKeyInput, true);
@@ -114,8 +116,13 @@ app.whenReady().then(async () => {
     assert.equal(JSON.parse(calls[3].body).messages[0].content, result.prompt);
     const setup = await win.webContents.executeJavaScript(`(async () => {
       const dialog = document.querySelector('#practice');
+      await Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished));
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      const activeStyle = getComputedStyle(dialog).transform;
       dialog.close();
-      await new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      const closing = dialog.getAnimations().some((animation) => animation.transitionProperty === 'transform');
+      await closed;
+      const keptQuestionDuringClose = Boolean(dialog.querySelector('.practice-question'));
       const button = quizHelpButton();
       document.body.append(button);
       button.click();
@@ -126,10 +133,28 @@ app.whenReady().then(async () => {
         masked: key.type === 'password',
         practiceQuiz: Boolean(dialog.querySelector('.practice-question')),
         title: dialog.querySelector('h2').textContent,
+        closing,
+        activeStyle,
+        keptQuestionDuringClose,
       };
     })()`);
-    assert.deepEqual(setup, { open: true, guide: true, masked: true, practiceQuiz: false, title: 'Quiz assistant' });
+    assert.deepEqual(setup, { open: true, guide: true, masked: true, practiceQuiz: false, title: 'Quiz assistant',
+      closing: true, activeStyle: 'none', keptQuestionDuringClose: true });
     assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat', 'chat']);
+    const navigation = await win.webContents.executeJavaScript(`(() => {
+      document.querySelector('#practice').close();
+      const about = document.querySelector('#about-btn');
+      const back = document.querySelector('#about-back');
+      const schedule = document.querySelector('#nav [data-view="schedule"]');
+      schedule.click();
+      about.click();
+      about.click();
+      const backVisible = !back.hidden;
+      const aboutUnselected = !document.querySelector('#nav [data-view].active');
+      back.click();
+      return { backVisible, aboutUnselected, backHidden: back.hidden, restored: schedule.classList.contains('active') };
+    })()`);
+    assert.deepEqual(navigation, { backVisible: true, aboutUnselected: true, backHidden: true, restored: true });
     if (process.env.ULPORTAL_PRACTICE_SCREENSHOT) {
       await win.webContents.executeJavaScript("document.querySelector('#practice .study-body').scrollTop = 0");
       fs.writeFileSync(process.env.ULPORTAL_PRACTICE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
