@@ -4,6 +4,7 @@ const copyStudyVendor = require('./build-study-vendor');
 
 const FILES = ['app.js', 'login.css', 'layout.js', 'parse.js', 'app.css', 'i18n.js', 'logo.svg', 'icon.png', 'portal-android.js',
   'study-source.js', 'study.js',
+  'gigachat-root.crt', 'practice-quiz.json', 'practice-quiz.js',
   'PRIVACY.md', 'PRIVACY.ru.md', 'NOTICE.md', 'LICENSE', 'LICENSE.ru.md', 'THIRD_PARTY_NOTICES.md'];
 
 fs.rmSync('www', { recursive: true, force: true });

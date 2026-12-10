@@ -1,0 +1,324 @@
+package ru.ulportal.app;
+
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.AtomicFile;
+import android.util.Base64;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.cert.CertificateFactory;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManagerFactory;
+
+@CapacitorPlugin(name = "GigaChatPractice")
+public class GigaChatPractice extends Plugin {
+    private static final String KEY_ALIAS = "ru.ulportal.app.gigachat";
+    private static final String TOKEN_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
+    private static final String API = "https://api.giga.chat/v1/";
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final AtomicBoolean busy = new AtomicBoolean();
+    private final Object connectionLock = new Object();
+    private volatile boolean cancelled;
+    private HttpsURLConnection connection;
+    private SSLSocketFactory sockets;
+    private JSONObject quiz;
+    private String token;
+    private long expiresAt;
+
+    @PluginMethod
+    public void run(PluginCall call) {
+        String action = call.getString("action", "");
+        if ("cancel".equals(action)) {
+            cancelRequest();
+            call.resolve();
+            return;
+        }
+        if (!busy.compareAndSet(false, true)) {
+            call.resolve(result("error", "busy"));
+            return;
+        }
+        cancelled = false;
+        worker.execute(() -> {
+            JSObject response;
+            try {
+                response = perform(action, call);
+            } catch (HttpError error) {
+                int status = error.status;
+                if (status == 401 || status == 403) token = null;
+                response = result("error", status == 401 || status == 403 ? "auth"
+                    : status == 402 || status == 429 ? "quota" : status < 500 ? "response" : "network");
+            } catch (SSLException error) {
+                response = result("error", "tls");
+            } catch (IOException error) {
+                response = result("error", "network");
+            } catch (JSONException error) {
+                response = result("error", "response");
+            } catch (Exception error) {
+                response = result("error", "storage");
+            }
+            if (cancelled) response = result("error", "cancelled");
+            busy.set(false);
+            call.resolve(response);
+        });
+    }
+
+    private JSObject perform(String action, PluginCall call) throws Exception {
+        switch (action) {
+            case "quiz": return result("pages", pages(call.getString("lang")));
+            case "status": return result("connected", keyFile().getBaseFile().exists() && readKey() != null);
+            case "disconnect":
+                token = null;
+                keyFile().delete();
+                return keyFile().getBaseFile().exists() ? result("error", "storage") : result("connected", false);
+            case "connect": return connect(call.getString("key", "").trim());
+            case "review": return review(call);
+            default: return result("error", "unsupported");
+        }
+    }
+
+    private JSObject connect(String key) throws Exception {
+        if (!key.matches("[A-Za-z0-9+/]{8,510}={0,2}") || key.length() % 4 == 1) {
+            return result("error", "invalid-key");
+        }
+        try {
+            if (!new String(Base64.decode(key, Base64.DEFAULT), StandardCharsets.UTF_8).contains(":")) {
+                return result("error", "invalid-key");
+            }
+        } catch (IllegalArgumentException error) { return result("error", "invalid-key"); }
+        JSONObject auth = authorize(key);
+        String access = accessToken(auth);
+        if (request(API + "models", "Bearer " + access, null).optJSONArray("data") == null) {
+            return result("error", "response");
+        }
+        synchronized (connectionLock) {
+            if (cancelled) return result("error", "cancelled");
+            saveKey(key);
+            rememberToken(auth, access);
+        }
+        return result("connected", true);
+    }
+
+    private JSObject review(PluginCall call) throws Exception {
+        Object index = call.getData().opt("page");
+        JSONArray pages = pages(call.getString("lang"));
+        if (!(index instanceof Integer) || pages.optJSONObject((Integer) index) == null) return result("error", "invalid-page");
+        JSONObject page = pages.getJSONObject((Integer) index);
+        String key = readKey();
+        if (key == null) return result("error", "disconnected");
+        if (token == null || expiresAt <= System.currentTimeMillis() + 30000) {
+            JSONObject auth = authorize(key);
+            rememberToken(auth, accessToken(auth));
+        }
+        JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
+        JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", 300)
+            .put("temperature", 0.1).put("response_format", quiz.getJSONObject("format"))
+            .put("messages", new JSONArray().put(message));
+        JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
+        String content = reply.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
+        if (content.length() > 2000) return result("error", "response");
+        JSONObject answer = new JSONObject(content);
+        JSONArray choices = answer.getJSONArray("choices");
+        String explanation = answer.opt("explanation") instanceof String ? answer.getString("explanation") : "";
+        int optionCount = page.getJSONArray("options").length();
+        if (choices.length() > (page.getJSONArray("answer").length() == 1 ? 1 : optionCount)
+            || explanation.trim().isEmpty() || explanation.length() > 1000) return result("error", "response");
+        HashSet<Integer> used = new HashSet<>();
+        for (int i = 0; i < choices.length(); i++) {
+            if (!(choices.get(i) instanceof Integer)) return result("error", "response");
+            int choice = choices.getInt(i);
+            if (choice < 0 || choice >= optionCount || !used.add(choice)) return result("error", "response");
+        }
+        return result("choices", choices).put("explanation", explanation);
+    }
+
+    private JSONArray pages(String lang) throws IOException, JSONException {
+        if (quiz == null) quiz = new JSONObject(asset("practice-quiz.json"));
+        JSONObject localized = quiz.getJSONObject("en".equals(lang) ? "en" : "ru");
+        JSONArray pages = localized.getJSONArray("pages");
+        for (int i = 0; i < pages.length(); i++) {
+            JSONObject page = pages.getJSONObject(i);
+            StringBuilder prompt = new StringBuilder(localized.getString("instruction")).append('\n')
+                .append(localized.getString(page.getJSONArray("answer").length() == 1 ? "single" : "multiple"))
+                .append('\n').append(page.getString("question"));
+            JSONArray options = page.getJSONArray("options");
+            for (int j = 0; j < options.length(); j++) prompt.append('\n').append(j).append(". ").append(options.getString(j));
+            page.put("prompt", prompt.toString());
+        }
+        return pages;
+    }
+
+    private JSONObject authorize(String key) throws Exception {
+        return request(TOKEN_URL, "Basic " + key, "scope=GIGACHAT_API_PERS");
+    }
+
+    private static String accessToken(JSONObject auth) throws JSONException {
+        String access = auth.getString("access_token");
+        if (!access.matches("[A-Za-z0-9_.~-]+")) throw new JSONException("Invalid access token");
+        return access;
+    }
+
+    private void rememberToken(JSONObject auth, String access) {
+        token = access;
+        long expires = auth.optLong("expires_at", 0);
+        expiresAt = expires < 1_000_000_000_000L ? expires * 1000 : expires;
+    }
+
+    private JSONObject request(String url, String authorization, String body) throws Exception {
+        HttpsURLConnection conn = (HttpsURLConnection) new URL(url).openConnection();
+        conn.setSSLSocketFactory(socketFactory());
+        conn.setInstanceFollowRedirects(false);
+        conn.setConnectTimeout(8000);
+        conn.setReadTimeout(12000);
+        conn.setRequestProperty("Authorization", authorization);
+        conn.setRequestProperty("Accept", "application/json");
+        synchronized (connectionLock) {
+            if (cancelled) throw new IOException("Cancelled");
+            connection = conn;
+        }
+        try {
+            if (body != null) {
+                boolean auth = TOKEN_URL.equals(url);
+                if (auth) conn.setRequestProperty("RqUID", UUID.randomUUID().toString());
+                conn.setRequestProperty("Content-Type", auth ? "application/x-www-form-urlencoded" : "application/json");
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                try (var output = conn.getOutputStream()) { output.write(body.getBytes(StandardCharsets.UTF_8)); }
+            }
+            int status = conn.getResponseCode();
+            if (status != 200) throw new HttpError(TOKEN_URL.equals(url) && status == 400 ? 401 : status);
+            try (InputStream input = conn.getInputStream()) { return new JSONObject(readText(input)); }
+        } finally {
+            synchronized (connectionLock) { connection = null; }
+            conn.disconnect();
+        }
+    }
+
+    private SSLSocketFactory socketFactory() throws Exception {
+        if (sockets == null) {
+            KeyStore trust = KeyStore.getInstance(KeyStore.getDefaultType());
+            trust.load(null);
+            try (InputStream cert = getContext().getAssets().open("public/gigachat-root.crt")) {
+                trust.setCertificateEntry("gigachat", CertificateFactory.getInstance("X.509").generateCertificate(cert));
+            }
+            TrustManagerFactory managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            managers.init(trust);
+            SSLContext tls = SSLContext.getInstance("TLS");
+            tls.init(null, managers.getTrustManagers(), null);
+            sockets = tls.getSocketFactory();
+        }
+        return sockets;
+    }
+
+    private String asset(String name) throws IOException {
+        try (InputStream input = getContext().getAssets().open("public/" + name)) { return readText(input); }
+    }
+
+    private static String readText(InputStream input) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            if (out.size() + count > 65536) throw new IOException("Response limit");
+            out.write(buffer, 0, count);
+        }
+        return out.toString(StandardCharsets.UTF_8.name());
+    }
+
+    private AtomicFile keyFile() {
+        return new AtomicFile(new File(getContext().getNoBackupFilesDir(), "gigachat-key"));
+    }
+
+    private SecretKey deviceKey(boolean create) throws Exception {
+        KeyStore keys = KeyStore.getInstance("AndroidKeyStore");
+        keys.load(null);
+        if (keys.getKey(KEY_ALIAS, null) instanceof SecretKey) return (SecretKey) keys.getKey(KEY_ALIAS, null);
+        if (!create) throw new IllegalStateException("Missing device key");
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        return generator.generateKey();
+    }
+
+    private String readKey() throws Exception {
+        AtomicFile file = keyFile();
+        if (!file.getBaseFile().exists()) return null;
+        byte[] data = file.readFully();
+        if (data.length < 29 || data.length > 1024) throw new IllegalStateException("Invalid encrypted data");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, deviceKey(false), new GCMParameterSpec(128, Arrays.copyOf(data, 12)));
+        return new String(cipher.doFinal(data, 12, data.length - 12), StandardCharsets.UTF_8);
+    }
+
+    private void saveKey(String key) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, deviceKey(true));
+        byte[] iv = cipher.getIV();
+        byte[] encrypted = cipher.doFinal(key.getBytes(StandardCharsets.UTF_8));
+        if (iv.length != 12) throw new IllegalStateException("Invalid IV size");
+        AtomicFile file = keyFile();
+        FileOutputStream output = file.startWrite();
+        try {
+            output.write(iv);
+            output.write(encrypted);
+            file.finishWrite(output);
+        } catch (IOException error) {
+            file.failWrite(output);
+            throw error;
+        }
+    }
+
+    private void cancelRequest() {
+        HttpsURLConnection active;
+        synchronized (connectionLock) {
+            cancelled = true;
+            active = connection;
+        }
+        if (active != null) active.disconnect();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        cancelRequest();
+        worker.shutdownNow();
+    }
+
+    private static JSObject result(String key, Object value) {
+        return new JSObject().put(key, value);
+    }
+
+    private static final class HttpError extends IOException {
+        final int status;
+        HttpError(int status) { this.status = status; }
+    }
+}

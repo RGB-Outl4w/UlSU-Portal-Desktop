@@ -43,6 +43,12 @@ The interface uses fonts installed with Windows (Segoe UI Variable, Segoe UI).
 
 Лицензии и уведомления PDF.js, таблиц Adobe CMap, стандартных шрифтов PDF и zip.js входят в сборки приложения по указанным путям.
 
+## GigaChat practice quiz / Тренировочный тест с GigaChat
+
+`gigachat-root.crt` is the public Russian Trusted Root CA certificate [published at the download URL documented by Sber](https://developers.sber.ru/docs/ru/gigachat/certificates). The app uses it only for TLS verification of the two fixed GigaChat API hosts and does not add it to the device's trust store. SHA-256 certificate fingerprint `D26D2D0231B7C39F92CC738512BA54103519E4405D68B5BD703E9788CA8ECF31`.
+
+`gigachat-root.crt` — открытый корневой сертификат НУЦ Минцифры [по ссылке из документации Сбера](https://developers.sber.ru/docs/ru/gigachat/certificates). Приложение использует его только для проверки TLS двух адресов GigaChat API, без добавления в системное хранилище доверенных сертификатов.
+
 ## Not bundled / Не входит в состав
 
 Content from portal.ulsu.ru and from e-library websites is loaded at run time with the user's own account and is not part of this software.

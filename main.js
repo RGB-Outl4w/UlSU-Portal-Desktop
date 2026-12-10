@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell, Tray, Menu, powerMonitor, nativeTheme, Notification, dialog, clipboard, net: electronNet } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, Tray, Menu, powerMonitor, nativeTheme, Notification, dialog, clipboard, safeStorage, net: electronNet } = require('electron');
 const fs = require('fs');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
@@ -6,7 +6,9 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('node:url');
 const StudySource = require('./study-source');
+const { createGigaChat } = require('./gigachat');
 const { courseGrades, changedGrades, deadlineReminders, notificationBody, DAY } = require('./alerts');
 
 // Data folder stays %APPDATA%\ulportal whatever the installer's product name is, so updates and
@@ -780,6 +782,37 @@ app.whenReady().then(() => {
   ipcMain.handle('studyCopy', (_e, text) => {
     if (typeof text !== 'string' || text.length > 750000) throw new Error('STUDY_LIMIT');
     clipboard.writeText(text);
+  });
+  const gigaKeyFile = path.join(app.getPath('userData'), 'gigachat-key');
+  const pendingGigaKeyFile = gigaKeyFile + '.new';
+  const gigaClientUrl = pathToFileURL(path.join(__dirname, 'index.html')).href;
+  const checkGigaStorage = () => {
+    if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+      throw new Error('Secure storage unavailable');
+    }
+  };
+  const gigaChat = createGigaChat({
+    read: () => {
+      if (!fs.existsSync(gigaKeyFile)) return undefined;
+      checkGigaStorage();
+      return safeStorage.decryptString(fs.readFileSync(gigaKeyFile));
+    },
+    save: (key) => {
+      checkGigaStorage();
+      try {
+        fs.writeFileSync(pendingGigaKeyFile, safeStorage.encryptString(key), { mode: 0o600 });
+        fs.renameSync(pendingGigaKeyFile, gigaKeyFile);
+      } finally { fs.rmSync(pendingGigaKeyFile, { force: true }); }
+    },
+    remove: () => {
+      fs.rmSync(gigaKeyFile, { force: true });
+      fs.rmSync(pendingGigaKeyFile, { force: true });
+    },
+  });
+  ipcMain.handle('gigaChat', (event, action, args) => {
+    const frame = event.senderFrame;
+    if (event.sender !== mainWin?.webContents || !frame || frame.parent || frame.url !== gigaClientUrl) return { error: 'unsupported' };
+    return gigaChat(action, args ?? {});
   });
   // Only reads are cached; writes (mark read, send, toggle) always hit the network.
   ipcMain.handle('ajax', (_e, m, a, mode) => (/_get_/.test(m) ? cached(['ajax', m, a], () => ajax(m, a), mode)

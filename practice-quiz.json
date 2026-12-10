@@ -1,0 +1,34 @@
+{
+  "model": "GigaChat-2",
+  "format": {
+    "type": "json_schema",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "choices": { "type": "array", "items": { "type": "integer" } },
+        "explanation": { "type": "string" }
+      },
+      "required": ["choices", "explanation"],
+      "additionalProperties": false
+    },
+    "strict": true
+  },
+  "en": {
+    "instruction": "Answer this synthetic database practice question. Give the option numbers in choices and a brief explanation in English. Use an empty choices array if uncertain.",
+    "single": "Choose one option.",
+    "multiple": "Choose all valid options.",
+    "pages": [
+      { "question": "Which attribute uniquely identifies a row?", "options": ["Secondary index", "Primary key", "Foreign key"], "answer": [1], "explanation": "A primary key uniquely identifies each row in a table." },
+      { "question": "Which SQL operations can read data from a table?", "options": ["SELECT", "REBOOT", "JOIN as part of a SELECT"], "answer": [0, 2], "explanation": "SELECT reads data. A JOIN in a SELECT combines rows from related tables." }
+    ]
+  },
+  "ru": {
+    "instruction": "Ответь на вымышленный тренировочный вопрос о базах данных. Верни номера вариантов в choices и краткое объяснение на русском. Если сомневаешься, верни пустой массив choices.",
+    "single": "Выбери один вариант.",
+    "multiple": "Выбери все подходящие варианты.",
+    "pages": [
+      { "question": "Какой атрибут однозначно определяет строку таблицы?", "options": ["Вторичный индекс", "Первичный ключ", "Внешний ключ"], "answer": [1], "explanation": "Первичный ключ однозначно определяет каждую строку таблицы." },
+      { "question": "Какие операции SQL позволяют читать данные из таблицы?", "options": ["SELECT", "REBOOT", "JOIN в составе SELECT"], "answer": [0, 2], "explanation": "SELECT читает данные. JOIN в составе SELECT объединяет строки связанных таблиц." }
+    ]
+  }
+}

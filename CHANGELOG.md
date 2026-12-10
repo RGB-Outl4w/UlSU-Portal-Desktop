@@ -1,5 +1,10 @@
 # Changelog / История изменений
 
+## Unreleased / Ещё не выпущено
+
+- Added an offline practice quiz and optional GigaChat suggestions using a personal API key, with setup instructions in the app.
+- Добавлен тренировочный тест с офлайн-проверкой и подсказками GigaChat по личному ключу API. Инструкция по подключению доступна в приложении.
+
 ## 1.3.0-beta.7 — 2026-12-10 (pre-release)
 
 - Dropdown menus follow their buttons while scrolling and close when tapped again. Study Assistant extraction joins words where the source marks a discretionary line break.

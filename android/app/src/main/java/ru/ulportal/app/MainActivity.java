@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         SplashScreen.installSplashScreen(this).setOnExitAnimationListener((splash) ->
             splash.getView().animate().alpha(0f).setDuration(260).withEndAction(splash::remove));
         registerPlugin(UlPortalPlugin.class);
+        registerPlugin(GigaChatPractice.class);
         super.onCreate(savedInstanceState);
     }
 }

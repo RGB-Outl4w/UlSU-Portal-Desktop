@@ -1,0 +1,149 @@
+const fs = require('node:fs');
+const https = require('node:https');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const quiz = require('./practice-quiz.json');
+
+const targets = {
+  token: 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth',
+  models: 'https://api.giga.chat/v1/models',
+  chat: 'https://api.giga.chat/v1/chat/completions',
+};
+
+function send(target, { authorization, body, signal }) {
+  const headers = { Accept: 'application/json' };
+  if (authorization) headers.Authorization = authorization;
+  if (target === 'token') headers.RqUID = randomUUID();
+  if (body) {
+    headers['Content-Type'] = target === 'token' ? 'application/x-www-form-urlencoded' : 'application/json';
+    headers['Content-Length'] = Buffer.byteLength(body);
+  }
+  const ca = fs.readFileSync(path.join(__dirname, 'gigachat-root.crt'));
+  return new Promise((resolve, reject) => {
+    const request = https.request(targets[target], { method: body ? 'POST' : 'GET', ca, headers, signal }, (response) => {
+      if (response.statusCode !== 200) {
+        response.destroy();
+        const status = target === 'token' && response.statusCode === 400 && authorization ? 401 : response.statusCode;
+        reject(Object.assign(new Error('GigaChat request failed'), { status }));
+        return;
+      }
+      const chunks = [];
+      let size = 0;
+      response.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > 65536) request.destroy(new Error('GigaChat response limit'));
+        else chunks.push(chunk);
+      });
+      response.on('error', reject);
+      response.on('end', () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+        catch { reject(Object.assign(new Error('GigaChat response format'), { code: 'response' })); }
+      });
+    });
+    request.on('error', reject);
+    request.end(body);
+  });
+}
+
+function pagesFor(lang) {
+  const { instruction, single, multiple, pages } = lang === 'en' ? quiz.en : quiz.ru;
+  return pages.map((page) => ({
+    ...page,
+    prompt: [instruction, page.answer.length === 1 ? single : multiple,
+      page.question, ...page.options.map((option, index) => `${index}. ${option}`)].join('\n'),
+  }));
+}
+
+function suggestion(reply, page) {
+  const content = reply?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || content.length > 2000) return { error: 'response' };
+  try {
+    const { choices, explanation } = JSON.parse(content);
+    if (!Array.isArray(choices) || choices.length > (page.answer.length === 1 ? 1 : page.options.length)
+      || new Set(choices).size !== choices.length
+      || choices.some((index) => !Number.isInteger(index) || index < 0 || index >= page.options.length)
+      || typeof explanation !== 'string' || !explanation.trim() || explanation.length > 1000) return { error: 'response' };
+    return { choices, explanation };
+  } catch { return { error: 'response' }; }
+}
+
+function errorCode(error, signal) {
+  if (signal.aborted) return signal.reason?.name === 'TimeoutError' ? 'network' : 'cancelled';
+  if (error.status === 401 || error.status === 403) return 'auth';
+  if (error.status === 402 || error.status === 429) return 'quota';
+  if (error.code === 'response' || (error.status >= 300 && error.status < 500)) return 'response';
+  if (/CERT|TLS|ISSUER|SELF_SIGNED/.test(error.code || '')) return 'tls';
+  return 'network';
+}
+
+function createGigaChat({ read, save, remove, request = send }) {
+  let active;
+  let token;
+  async function authorize(key, signal) {
+    const info = await request('token', { authorization: `Basic ${key}`, body: 'scope=GIGACHAT_API_PERS', signal });
+    if (typeof info?.access_token !== 'string' || !/^[\w.~-]+$/.test(info.access_token)) {
+      throw Object.assign(new Error('Missing access token'), { code: 'response' });
+    }
+    const expires = Number(info.expires_at);
+    return { authorization: `Bearer ${info.access_token}`, expiresAt: expires < 1e12 ? expires * 1000 : expires };
+  }
+  return async (action, { key, lang, page } = {}) => {
+    if (action === 'quiz') return { pages: pagesFor(lang) };
+    if (action === 'cancel') {
+      active?.abort();
+      return {};
+    }
+    if (action === 'status') {
+      try { return { connected: Boolean(read()) }; }
+      catch { return { error: 'storage' }; }
+    }
+    if (active) return { error: 'busy' };
+    if (action === 'disconnect') {
+      token = undefined;
+      try { remove(); return { connected: false }; }
+      catch { return { error: 'storage' }; }
+    }
+    if (action !== 'connect' && action !== 'review') return { error: 'unsupported' };
+    const connect = action === 'connect';
+    const fixture = Number.isInteger(page) ? pagesFor(lang)[page] : undefined;
+    if (!connect && !fixture) return { error: 'invalid-page' };
+    if (connect) {
+      key = typeof key === 'string' ? key.trim() : '';
+      if (!/^[A-Za-z0-9+/]{8,510}={0,2}$/.test(key) || key.length % 4 === 1
+        || !Buffer.from(key, 'base64').toString('utf8').includes(':')) {
+        return { error: 'invalid-key' };
+      }
+    } else {
+      try { key = read(); }
+      catch { return { error: 'storage' }; }
+      if (!key) return { error: 'disconnected' };
+    }
+    active = new AbortController();
+    const signal = AbortSignal.any([active.signal, AbortSignal.timeout(20000)]);
+    try {
+      const authorized = connect || !(token?.expiresAt > Date.now() + 30000) ? await authorize(key, signal) : token;
+      const { authorization } = authorized;
+      signal.throwIfAborted();
+      if (connect) {
+        const models = await request('models', { authorization, signal });
+        if (!Array.isArray(models?.data)) return { error: 'response' };
+        signal.throwIfAborted();
+        try { save(key); }
+        catch { return { error: 'storage' }; }
+        token = authorized;
+        return { connected: true };
+      }
+      token = authorized;
+      const body = JSON.stringify({ model: quiz.model, max_tokens: 300, temperature: 0.1, response_format: quiz.format,
+        messages: [{ role: 'user', content: fixture.prompt }] });
+      const reply = await request('chat', { authorization, body, signal });
+      signal.throwIfAborted();
+      return suggestion(reply, fixture);
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) token = undefined;
+      return { error: errorCode(error, signal) };
+    } finally { active = undefined; }
+  };
+}
+
+module.exports = { createGigaChat, send };
