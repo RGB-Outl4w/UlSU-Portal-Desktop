@@ -1,5 +1,17 @@
 # Changelog / История изменений
 
+## Unreleased / Не выпущено
+
+**English**
+- The Study Assistant’s template and topic menus follow the app theme.
+- PDF extraction keeps adjacent text runs together and preserves line boundaries. DOCX and PPTX extraction retains explicit line breaks, including tabs in Word text.
+- Desktop notifications show repeated Moodle subjects only once.
+
+**Русский**
+- Меню шаблонов и тем ИИ-помощника используют тему приложения.
+- При извлечении из PDF сохраняются границы строк и не добавляются пробелы между соседними частями слова. В DOCX и PPTX сохраняются явные переносы строк, а в Word также сохраняются табуляции.
+- Уведомления на компьютере показывают повторяющийся заголовок Moodle один раз.
+
 ## 1.3.0-beta.5 — 2026-12-08 (pre-release)
 
 - Fixed the Study Assistant dialog’s dark theme background, icon spacing, and custom instructions field.

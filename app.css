@@ -729,7 +729,7 @@ header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-
 #study .study-custom textarea { min-height: 110px; }
 @media (max-width: 640px) {
   #study { max-height: 94dvh; }
-  #study .study-actions button, #study select { min-height: 44px; }
+  #study .study-actions button, #study .select { min-height: 44px; }
   .study-row { min-height: 44px; }
   #reader .reader-bar { flex-wrap: wrap; padding: 8px; gap: 2px; }
   #reader .reader-bar h2 { flex-basis: 60%; }

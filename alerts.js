@@ -1,5 +1,11 @@
 const DAY = 86400;
 
+function notificationBody(title, body) {
+  const normalize = (value) => value.replace(/\s+/g, ' ').trim();
+  const normalized = normalize(body);
+  return !normalized || normalized === normalize(title) ? '' : body.slice(0, 200);
+}
+
 // Moodle's grade overview uses a stable table ID and two data cells before the optional rank.
 // Scan only these cells. An unexpected page must never replace a valid baseline.
 function courseGrades(html) {
@@ -42,4 +48,4 @@ function deadlineReminders(events, previous, now) {
   return { sent, count };
 }
 
-module.exports = { courseGrades, changedGrades, deadlineReminders, DAY };
+module.exports = { courseGrades, changedGrades, deadlineReminders, notificationBody, DAY };

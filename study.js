@@ -91,7 +91,12 @@ const Study = (() => {
     const doc = new DOMParser().parseFromString(xml, 'application/xml');
     if (doc.querySelector('parsererror')) fail('INVALID');
     return [...doc.getElementsByTagNameNS('*', 'p')].filter((p) => namespace.test(p.namespaceURI || ''))
-      .map((p) => [...p.getElementsByTagNameNS(p.namespaceURI, 't')].map((t) => t.textContent).join(''))
+      .map((p) => [...p.getElementsByTagNameNS(p.namespaceURI, '*')].map((node) => {
+        if (node.localName === 't') return node.textContent;
+        if (node.localName === 'br' || node.localName === 'cr') return '\n';
+        if (node.localName === 'tab' && node.parentElement.localName === 'r') return '\t';
+        return '';
+      }).join(''))
       .filter((line) => line.trim()).join('\n');
   }
 
@@ -136,6 +141,20 @@ const Study = (() => {
     return [...parts].sort(([a], [b]) => a - b).map(([, part]) => part).filter(Boolean).join('\n\n');
   }
 
+  function pdfRunSeparator(previous, item) {
+    if (!previous || /\s$/.test(previous.str) || /^\s/.test(item.str)) return '';
+    if (previous.dir !== 'ltr' || item.dir !== 'ltr') return ' ';
+    // A font change can split a word. Use the gap along the text baseline.
+    const [a, b, , , x, y] = previous.transform;
+    const scale = Math.hypot(a, b);
+    if (!scale) return ' ';
+    const dx = item.transform[4] - x;
+    const dy = item.transform[5] - y;
+    if (Math.abs((dy * a - dx * b) / scale) > scale * .75) return '\n';
+    const gap = (dx * a + dy * b) / scale - previous.width;
+    return gap >= -scale * .35 && gap <= scale * .1 ? '' : ' ';
+  }
+
   async function pdfText(bytes, signal) {
     const pdf = await import('./study-vendor/pdf.min.mjs');
     check(signal);
@@ -161,14 +180,18 @@ const Study = (() => {
         const page = await doc.getPage(number);
         const stream = page.streamTextContent().getReader();
         let text = '';
+        let previous;
         try {
           for (let result = await stream.read(); !result.done; result = await stream.read()) {
             check(signal);
             for (const item of result.value.items) {
-              const line = item.str + (item.hasEOL ? '\n' : ' ');
+              if (typeof item.str !== 'string') continue;
+              const line = (item.str ? pdfRunSeparator(previous, item) + item.str : '') + (item.hasEOL ? '\n' : '');
               size += line.length;
               if (size > maxItemText) fail('LIMIT');
               text += line;
+              if (item.hasEOL) previous = null;
+              else if (item.str) previous = item;
             }
           }
         } finally {

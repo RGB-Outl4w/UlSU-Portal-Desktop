@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
 const StudySource = require('./study-source');
-const { courseGrades, changedGrades, deadlineReminders, DAY } = require('./alerts');
+const { courseGrades, changedGrades, deadlineReminders, notificationBody, DAY } = require('./alerts');
 
 // Data folder stays %APPDATA%\ulportal whatever the installer's product name is, so updates and
 // the dev build share one session and cache. Must run before anything reads userData (incl. the lock).
@@ -517,7 +517,7 @@ const strip = (s = '') => s.replace(/<[^>]*>/g, ' ')
 
 function toast(title, body, view) {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body: body.slice(0, 200), icon: path.join(__dirname, 'icon.png') });
+  const n = new Notification({ title, body: notificationBody(title, body), icon: path.join(__dirname, 'icon.png') });
   n.on('click', () => { showMain(); mainWin.webContents.send('navigate', view); });
   n.show();
   if (!mainWin.isFocused()) mainWin.flashFrame(true);
