@@ -42,6 +42,10 @@
     "files": [
       "main.js",
       "alerts.js",
+      "gigachat.js",
+      "gigachat-root.crt",
+      "practice-quiz.json",
+      "practice-quiz.js",
       "preload.js",
       "app.js",
       "login.css",

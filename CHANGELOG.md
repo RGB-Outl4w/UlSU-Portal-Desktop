@@ -1,9 +1,11 @@
 # Changelog / История изменений
 
-## Unreleased / Не выпущено
+## Unreleased / Ещё не выпущено
 
 - Study Assistant extraction keeps labeled PDF text boxes separate and rejoins some words split across lines within a label.
 - При извлечении текста из PDF ИИ-помощник разделяет подписи в текстовых блоках и соединяет слова, разорванные переносом внутри подписи.
+- Added an offline practice quiz and optional GigaChat suggestions using a personal API key, with setup instructions in the app.
+- Добавлен тренировочный тест с офлайн-проверкой и подсказками GigaChat по личному ключу API. Инструкция по подключению доступна в приложении.
 
 ## 1.3.0-beta.7 — 2026-12-10 (pre-release)
 

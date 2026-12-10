@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Database practice · Moodle-style sandbox</title>
+  <link rel="stylesheet" href="../app.css">
+  <style>
+    body { --text: #17212b; --muted: #465769; --card: #fff; --line: #d3dae2; --accent: #165591;
+      color-scheme: light; display: block; overflow: auto; background: #f6f7f9; color: var(--text); }
+    main { max-width: 1120px; margin: auto; padding: 24px clamp(12px, 4vw, 40px) 100px; }
+    .course-header { background: white; border-bottom: 1px solid var(--line); padding: 12px clamp(12px, 4vw, 40px); }
+    .course-header strong { color: #173c67; }
+    .benchmark-tag { float: right; color: var(--muted); }
+    .quiz-crumb { margin: 0 0 8px; color: #2f5076; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .quiz-intro, .quiz-navigation, #fixture-summary { border: 1px solid var(--line); background: white; border-radius: 8px; padding: 16px; }
+    .quiz-intro { margin-top: 20px; }
+    .quiz-intro p { margin: 0 0 10px; }
+    .attempt-grid { display: grid; grid-template-columns: minmax(0, 1fr) 196px; align-items: start; gap: 20px; margin-top: 20px; }
+    .quiz-navigation h2 { font-size: 15px; margin: 0 0 10px; }
+    .quiz-navigation button[aria-current="page"] { border: 2px solid #134f85; }
+    .quiz-navigation .flagged { border-top: 3px solid #ac3447; }
+    .quiz-navigation .finish { display: block; margin-top: 12px; }
+    .sandbox-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+    .que { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: 10px; margin-block: 10px; }
+    .question-info, .question-body { padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+    .question-info { background: #fff; }
+    .question-info p { margin: 0 0 7px; }
+    .question-body { background: #e9f4f8; }
+    .question-info .tool-btn { height: auto; min-height: 34px; padding-block: 6px; white-space: normal; }
+    #review > section { margin-block: 12px; padding: 10px; }
+    .que h2, #review h2 { font-size: 16px; margin: 0 0 8px; }
+    .answer label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+    #review ul { padding-left: 20px; }
+    #review li { padding: 4px; }
+    #review .suggested { background: var(--accent-soft); border-radius: var(--r-sm); }
+    #assistant-toggle { position: fixed; right: 18px; bottom: 18px; z-index: 3; min-width: 48px; min-height: 48px;
+      border-radius: 999px; background: #076753; color: white; box-shadow: 0 6px 24px #102e3350; touch-action: none; }
+    #assistant-panel { position: fixed; right: 18px; bottom: 78px; z-index: 2; width: min(420px, calc(100vw - 24px));
+      max-height: min(620px, calc(100vh - 92px)); overflow: auto; background: white; padding: 16px;
+      border: 1px solid #aacdc4; border-radius: 12px; box-shadow: 0 14px 40px #102e3350; }
+    #assistant-panel h2 { margin: 0 0 6px; font-size: 17px; }
+    #assistant-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    #assistant-panel .giga-result { margin-block: 10px; padding: 6px 9px; border-left: 3px solid #158263; background: #eef8f3; }
+    #assistant-panel .giga-result:empty { display: none; }
+    #assistant-panel .sandbox-actions .btn { margin: 0; }
+    #assistant-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--text); font: inherit; }
+    @media (max-width: 670px) {
+      .attempt-grid, .que { grid-template-columns: minmax(0, 1fr); }
+      .quiz-navigation { grid-row: 1; }
+      .question-info { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .question-info p { margin: 0; }
+    }
+  </style>
+  <script defer src="../i18n.js"></script>
+  <script defer src="../study.js"></script>
+  <script defer src="quiz-sandbox.js"></script>
+</head>
+<body>
+  <header class="course-header"><strong>Practice campus</strong> <span class="benchmark-tag">Local sandbox</span></header>
+  <main>
+    <p class="quiz-crumb">Courses / Databases / Practice quiz</p>
+    <h1>Database fundamentals</h1>
+    <p class="sub">Synthetic questions for a Moodle-style quiz attempt.</p>
+    <section id="intro" class="quiz-intro">
+      <p>Two pages of practice. Start the attempt to open the questions.</p>
+      <button id="start" type="button" class="btn">Attempt quiz now</button>
+    </section>
+    <section id="attempt" aria-label="Practice attempt" hidden>
+      <div class="attempt-grid"><div>
+      <p id="page-number" class="sub"></p>
+      <div class="quiz-page">
+        <section class="que multichoice" id="fixture-question-key">
+          <aside class="question-info"><p><strong>Question 1</strong></p><button class="tool-btn flag" type="button" aria-pressed="false">Flag question</button></aside>
+          <div class="question-body">
+          <h2 class="qtext">Which attribute uniquely identifies a row?</h2>
+          <p>Choose one answer.</p>
+          <div class="answer">
+            <label><input id="fixture-index" name="key" type="radio" value="index"> Secondary index</label>
+            <label><input id="fixture-primary-key" name="key" type="radio" value="primary-key"> Primary key</label>
+            <label><input id="fixture-foreign-key" name="key" type="radio" value="foreign-key"> Foreign key</label>
+          </div>
+          </div>
+        </section>
+      </div>
+      <div class="quiz-page" hidden>
+        <section class="que multichoice" id="fixture-question-operations">
+          <aside class="question-info"><p><strong>Question 2</strong></p><button class="tool-btn flag" type="button" aria-pressed="false">Flag question</button></aside>
+          <div class="question-body">
+          <h2 class="qtext">Which SQL operations can read data from a table?</h2>
+          <p>Choose all that apply.</p>
+          <div class="answer">
+            <label><input id="fixture-select" type="checkbox" value="select"> SELECT</label>
+            <label><input id="fixture-reboot" type="checkbox" value="reboot"> REBOOT</label>
+            <label><input id="fixture-join" type="checkbox" value="join"> JOIN as part of a SELECT</label>
+          </div>
+          </div>
+        </section>
+        <section class="que essay" id="fixture-question-written">
+          <aside class="question-info"><p><strong>Question 3</strong></p><button class="tool-btn flag" type="button" aria-pressed="false">Flag question</button></aside>
+          <div class="question-body">
+          <h2 class="qtext">Explain when to add an index.</h2>
+          <label>Your written response<textarea rows="3"></textarea></label>
+          </div>
+        </section>
+      </div>
+      <div class="sandbox-actions">
+        <button id="previous" type="button" class="tool-btn">Previous page</button>
+        <button id="next" type="button" class="tool-btn">Next page</button>
+      </div>
+      </div>
+      <aside class="quiz-navigation" aria-label="Quiz navigation">
+        <h2>Quiz navigation</h2>
+        <button class="tool-btn" data-question="fixture-question-key" type="button" aria-label="Question 1">1</button>
+        <button class="tool-btn" data-question="fixture-question-operations" type="button" aria-label="Question 2">2</button>
+        <button class="tool-btn" data-question="fixture-question-written" type="button" aria-label="Question 3">3</button>
+        <button id="finish" class="tool-btn finish" type="button">Finish attempt…</button>
+      </aside>
+      </div>
+    </section>
+    <section id="fixture-summary" hidden>
+      <h2>Summary of attempt</h2>
+      <p id="completion"></p>
+      <button id="resume" class="tool-btn" type="button">Return to attempt</button>
+    </section>
+    <button id="assistant-toggle" type="button" aria-label="Quiz assistant" aria-controls="assistant-panel" aria-expanded="false" title="Open or drag the quiz assistant" hidden>AI</button>
+    <aside id="assistant-panel" aria-labelledby="assistant-title" hidden>
+    <header><h2 id="assistant-title">Quiz assistant</h2><button id="assistant-close" class="icon-btn" type="button" aria-label="Close assistant">✕</button></header>
+    <p id="giga-state" class="sub"></p>
+    <div class="sandbox-actions">
+      <button id="review-page" type="button" class="tool-btn" hidden>Scripted review</button>
+      <button id="giga-review" type="button" class="btn" disabled>Ask about the choices</button>
+      <button id="giga-written" type="button" class="tool-btn" hidden>Ask about the written question</button>
+      <button id="stop" type="button" class="tool-btn" hidden>Stop review</button>
+    </div>
+    <details id="giga-request" hidden><summary>What GigaChat will receive</summary><pre id="giga-prompt"></pre></details>
+    <details id="written-request" hidden><summary>What GigaChat will receive for the written question</summary><pre id="written-prompt"></pre></details>
+    <p id="status" role="status" class="sub"></p>
+    <div id="review" aria-label="Suggestions"></div>
+    <details id="prompt-preview" hidden>
+      <summary>Study prompt</summary>
+      <textarea id="prompt" rows="9" readonly aria-label="Study prompt"></textarea>
+    </details>
+    <div id="giga-result" class="practice-result giga-result" role="status"></div>
+    <div id="written-result" class="practice-result giga-result" role="status"></div>
+    </aside>
+  </main>
+</body>
+</html>

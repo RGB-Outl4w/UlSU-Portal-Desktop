@@ -311,6 +311,7 @@
     studyRead,
     studyCancel: (id) => native('studyCancel', { id }),
     studyCopy: (text) => native('studyCopy', { text }),
+    gigaChat: (action, args) => Capacitor.nativePromise('GigaChatPractice', 'run', { ...args, action }),
     download,
     saveData,
     saveFolder,

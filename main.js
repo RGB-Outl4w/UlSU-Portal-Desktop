@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell, Tray, Menu, powerMonitor, nativeTheme, Notification, dialog, clipboard, net: electronNet } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, Tray, Menu, powerMonitor, nativeTheme, Notification, dialog, clipboard, safeStorage, net: electronNet } = require('electron');
 const fs = require('fs');
 const { Readable } = require('stream');
 const { pipeline } = require('stream/promises');
@@ -6,7 +6,11 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('node:url');
 const StudySource = require('./study-source');
+const { createGigaChat } = require('./gigachat');
+const QUIZ_FIXTURE = !app.isPackaged && process.argv.includes('--quiz-fixture');
+const CLIENT_PAGE = QUIZ_FIXTURE ? 'test-fixtures/quiz-sandbox.html' : 'index.html';
 const { courseGrades, changedGrades, deadlineReminders, notificationBody, DAY } = require('./alerts');
 
 // Data folder stays %APPDATA%\ulportal whatever the installer's product name is, so updates and
@@ -781,6 +785,39 @@ app.whenReady().then(() => {
     if (typeof text !== 'string' || text.length > 750000) throw new Error('STUDY_LIMIT');
     clipboard.writeText(text);
   });
+  const gigaKeyFile = path.join(app.getPath('userData'), 'gigachat-key');
+  const pendingGigaKeyFile = gigaKeyFile + '.new';
+  const gigaClientUrl = pathToFileURL(path.join(__dirname, CLIENT_PAGE)).href;
+  const checkGigaStorage = () => {
+    if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+      throw new Error('Secure storage unavailable');
+    }
+  };
+  const gigaChat = createGigaChat({
+    writtenQuestion: QUIZ_FIXTURE ? 'Explain when to add an index.' : undefined,
+    read: () => {
+      if (!fs.existsSync(gigaKeyFile)) return undefined;
+      checkGigaStorage();
+      return safeStorage.decryptString(fs.readFileSync(gigaKeyFile));
+    },
+    save: (key) => {
+      checkGigaStorage();
+      try {
+        fs.writeFileSync(pendingGigaKeyFile, safeStorage.encryptString(key), { mode: 0o600 });
+        fs.renameSync(pendingGigaKeyFile, gigaKeyFile);
+      } finally { fs.rmSync(pendingGigaKeyFile, { force: true }); }
+    },
+    remove: () => {
+      fs.rmSync(gigaKeyFile, { force: true });
+      fs.rmSync(pendingGigaKeyFile, { force: true });
+    },
+  });
+  ipcMain.handle('gigaChat', (event, action, args) => {
+    const frame = event.senderFrame;
+    if (event.sender !== mainWin?.webContents || !frame || frame.parent || frame.url !== gigaClientUrl) return { error: 'unsupported' };
+    if (QUIZ_FIXTURE && !['quiz', 'status', 'review', 'reviewWritten', 'cancel'].includes(action)) return { error: 'unsupported' };
+    return gigaChat(action, args ?? {});
+  });
   // Only reads are cached; writes (mark read, send, toggle) always hit the network.
   ipcMain.handle('ajax', (_e, m, a, mode) => (/_get_/.test(m) ? cached(['ajax', m, a], () => ajax(m, a), mode)
     : mode === 'cache' ? Promise.reject(new Error('NOCACHE')) : ajax(m, a)));
@@ -839,7 +876,7 @@ app.whenReady().then(() => {
   // Renderer picks system/light/dark; Mica, title bar buttons and prefers-color-scheme all follow nativeTheme.
   ipcMain.handle('theme', (_e, mode) => { nativeTheme.themeSource = mode; });
   const symbolColor = () => (nativeTheme.shouldUseDarkColors ? '#e4e8f1' : '#1b2333');
-  nativeTheme.on('updated', () => { if (IS_WIN) mainWin.setTitleBarOverlay({ symbolColor: symbolColor() }); });
+  nativeTheme.on('updated', () => { if (IS_WIN && !QUIZ_FIXTURE) mainWin.setTitleBarOverlay({ symbolColor: symbolColor() }); });
 
   Menu.setApplicationMenu(appMenu()); // Windows: none (frees Ctrl+R for the app's refresh); macOS: Edit/Window roles
   mainWin = new BrowserWindow({
@@ -848,7 +885,7 @@ app.whenReady().then(() => {
     show: !process.argv.includes('--hidden'),
     // Windows: custom title bar over Mica (ponytail: Mica needs Windows 11; Windows 10 gets the
     // transparent fallback). macOS: native traffic lights on a solid background for now (P2: vibrancy).
-    ...(IS_WIN ? {
+    ...(QUIZ_FIXTURE ? {} : IS_WIN ? {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#00000000', symbolColor: symbolColor(), height: 44 },
       backgroundMaterial: 'mica',
@@ -863,9 +900,15 @@ app.whenReady().then(() => {
     }),
     // Same partition so course images (pluginfile.php) load with the session cookie.
     // plugins: Chromium's PDF viewer only runs with it (otherwise PDFs render blank).
-    webPreferences: { partition: PARTITION, preload: path.join(__dirname, 'preload.js'), plugins: true },
+    webPreferences: QUIZ_FIXTURE
+      ? { preload: path.join(__dirname, 'test-fixtures', 'quiz-preload.js') }
+      : { partition: PARTITION, preload: path.join(__dirname, 'preload.js'), plugins: true },
   });
-  mainWin.loadFile('index.html');
+  mainWin.loadFile(CLIENT_PAGE);
+  if (QUIZ_FIXTURE) {
+    mainWin.on('closed', () => app.quit());
+    return;
+  }
   // CI smoke test: ULPORTAL_SMOKE=<file.png> → screenshot the window after it settles, then quit.
   if (process.env.ULPORTAL_SMOKE) {
     mainWin.webContents.once('did-finish-load', () => setTimeout(async () => {

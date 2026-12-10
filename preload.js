@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('portal', {
   studyRead: (id, url) => ipcRenderer.invoke('studyRead', id, url),
   studyCancel: (id) => ipcRenderer.invoke('studyCancel', id),
   studyCopy: (text) => ipcRenderer.invoke('studyCopy', text),
+  gigaChat: (action, args) => ipcRenderer.invoke('gigaChat', action, args),
   download: (url, name) => ipcRenderer.invoke('download', url, name),
   saveData: (name, data, files, dir) => ipcRenderer.invoke('saveData', name, data, files, dir),
   savePdf: (name, html) => ipcRenderer.invoke('savePdf', name, html),

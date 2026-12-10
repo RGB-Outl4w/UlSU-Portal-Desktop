@@ -1,0 +1,48 @@
+{
+  "model": "GigaChat-2",
+  "maxOutputTokens": 80,
+  "singleFormat": {
+    "type": "json_schema",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "choice": { "type": "integer" },
+        "explanation": { "type": "string" }
+      },
+      "required": ["choice", "explanation"],
+      "additionalProperties": false
+    },
+    "strict": true
+  },
+  "format": {
+    "type": "json_schema",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "choices": { "type": "array", "items": { "type": "integer" } },
+        "explanation": { "type": "string" }
+      },
+      "required": ["choices", "explanation"],
+      "additionalProperties": false
+    },
+    "strict": true
+  },
+  "en": {
+    "instruction": "JSON: choices = option numbers ([] if unsure), explanation = one short English sentence.",
+    "single": "JSON: choice = one option number (-1 if unsure), explanation = one short English sentence.",
+    "multiple": "Choose all valid options.",
+    "pages": [
+      { "question": "Which attribute uniquely identifies a row?", "options": ["Secondary index", "Primary key", "Foreign key"], "answer": [1], "explanation": "A primary key uniquely identifies each row in a table." },
+      { "question": "Which SQL operations can read data from a table?", "options": ["SELECT", "REBOOT", "JOIN as part of a SELECT"], "answer": [0, 2], "explanation": "SELECT reads data. A JOIN in a SELECT combines rows from related tables." }
+    ]
+  },
+  "ru": {
+    "instruction": "JSON: choices — номера вариантов ([] при сомнении), explanation — одна короткая фраза.",
+    "single": "JSON: choice — один номер ответа (-1 при сомнении), explanation — одна короткая фраза.",
+    "multiple": "Выбери все подходящие варианты.",
+    "pages": [
+      { "question": "Какой атрибут однозначно определяет строку таблицы?", "options": ["Вторичный индекс", "Первичный ключ", "Внешний ключ"], "answer": [1], "explanation": "Первичный ключ однозначно определяет каждую строку таблицы." },
+      { "question": "Какие операции SQL позволяют читать данные из таблицы?", "options": ["SELECT", "REBOOT", "JOIN в составе SELECT"], "answer": [0, 2], "explanation": "SELECT читает данные. JOIN в составе SELECT объединяет строки связанных таблиц." }
+    ]
+  }
+}
