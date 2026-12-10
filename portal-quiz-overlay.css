@@ -11,6 +11,15 @@
 @media (prefers-color-scheme: dark) {
   :host { --surface: #222630; --quiet: #282e39; --text: #f0f3f8; --muted: #bac5d8; --line: #424a5a; --accent: #3866bf; }
 }
+:host(.portal-quiz) { --accent: #136b59; }
+:host(.portal-quiz) #lab-result { border-inline-start: 3px solid var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  :host(.portal-quiz) #lab-panel:not([hidden]) { animation: quiz-panel-in 150ms ease-out; }
+  @keyframes quiz-panel-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
 [hidden] { display: none !important; }
 button { font: inherit; cursor: pointer; }
 button:disabled { opacity: .65; cursor: default; }
@@ -19,6 +28,34 @@ button:focus-visible, summary:focus-visible { outline: 2px solid #6f9aff; outlin
 #lab-toggle {
   bottom: 16px; width: 48px; height: 48px; border: 0; border-radius: 50%; color: white; background: var(--accent);
   box-shadow: 0 6px 20px #111f3550; touch-action: none; font-weight: 700;
+}
+:host(.portal-quiz) #lab-toggle {
+  padding: 0; background: transparent; box-shadow: none; cursor: grab; user-select: none;
+}
+:host(.portal-quiz) #lab-toggle:focus-visible {
+  outline: 2px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 6px #121a24;
+}
+.launcher-face {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; pointer-events: none;
+  background: var(--launcher-accent); color: var(--launcher-text);
+  box-shadow: inset 0 0 0 1px #ffffff40, 0 5px 16px #0f172a65;
+}
+@media (hover: hover) {
+  #lab-toggle:hover .launcher-face {
+    box-shadow: inset 0 0 0 2px #ffffff73, 0 7px 20px #0f172a78;
+  }
+}
+#lab-toggle:active .launcher-face {
+  box-shadow: inset 0 0 0 2px currentColor, 0 2px 6px #0f172a65;
+}
+:host(.portal-quiz) #lab-toggle[data-dragging] { cursor: grabbing; }
+#lab-toggle[data-dragging] .launcher-face {
+  box-shadow: inset 0 0 0 2px currentColor, 0 9px 24px #0f172a85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .launcher-face { transition: transform 140ms ease-out, box-shadow 140ms ease-out; }
+  #lab-toggle:active .launcher-face { transform: scale(.93); }
+  #lab-toggle[data-dragging] .launcher-face { transform: scale(1.08); }
 }
 #lab-panel {
   bottom: 76px; width: min(390px, calc(100vw - 32px)); max-height: min(600px, calc(100dvh - 92px)); overflow: auto;

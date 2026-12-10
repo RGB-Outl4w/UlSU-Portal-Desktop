@@ -1640,7 +1640,14 @@ function activityRow(a) {
       h('button', { class: 'act-link', onclick: () => openActivity(a) }, a.name),
       h('div', { class: 'sub' }, [MOD_NAMES[a.type] || a.type, a.restricted].filter(Boolean).join(' · ')),
       a.after ? rich(a.after, true) : null),
-    studyItemButton(a), completionCheck(a));
+    a.type === 'quiz' && !a.restricted ? quizHelpButton(a) : studyItemButton(a), completionCheck(a));
+}
+
+function quizHelpButton(activity) {
+  const hint = T('Начните тест в Moodle, затем откройте кнопку AI для подсказки к текущему вопросу.');
+  return h('button', { type: 'button', class: 'icon-btn study-item-btn', title: hint, 'aria-label': hint,
+    onclick: () => openActivity(activity),
+  }, h('span', { 'aria-hidden': 'true' }, '?'));
 }
 
 const studyCourse = () => ui.course.info?.fullname || cache.course?.title || '';

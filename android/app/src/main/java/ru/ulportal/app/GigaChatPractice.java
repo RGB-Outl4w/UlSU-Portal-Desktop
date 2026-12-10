@@ -29,7 +29,7 @@ import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -47,12 +47,12 @@ public class GigaChatPractice extends Plugin {
     private static final String TOKEN_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
     private static final String API = "https://api.giga.chat/v1/";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final AtomicBoolean busy = new AtomicBoolean();
     private final Object connectionLock = new Object();
+    private final Object practiceOwner = new Object();
+    private Object requestOwner;
     private volatile boolean cancelled;
     private HttpsURLConnection connection;
     private SSLSocketFactory sockets;
-    private JSONObject quiz;
     private String token;
     private long expiresAt;
 
@@ -60,19 +60,31 @@ public class GigaChatPractice extends Plugin {
     public void run(PluginCall call) {
         String action = call.getString("action", "");
         if ("cancel".equals(action)) {
-            cancelRequest();
+            cancelRequest(practiceOwner);
             call.resolve();
             return;
         }
-        if (!busy.compareAndSet(false, true)) {
-            call.resolve(result("error", "busy"));
-            return;
+        runOperation(practiceOwner, () -> perform(action, call), call::resolve);
+    }
+
+    @FunctionalInterface
+    private interface Operation {
+        JSObject perform() throws Exception;
+    }
+
+    private void runOperation(Object owner, Operation operation, Consumer<JSObject> done) {
+        synchronized (connectionLock) {
+            if (requestOwner != null) {
+                done.accept(result("error", "busy"));
+                return;
+            }
+            requestOwner = owner;
+            cancelled = false;
         }
-        cancelled = false;
         worker.execute(() -> {
             JSObject response;
             try {
-                response = perform(action, call);
+                response = operation.perform();
             } catch (HttpError error) {
                 int status = error.status;
                 if (status == 401 || status == 403) token = null;
@@ -88,10 +100,20 @@ public class GigaChatPractice extends Plugin {
             } catch (Exception error) {
                 response = result("error", "storage");
             }
-            if (cancelled) response = result("error", "cancelled");
-            busy.set(false);
-            call.resolve(response);
+            synchronized (connectionLock) {
+                if (cancelled) response = result("error", "cancelled");
+                requestOwner = null;
+            }
+            done.accept(response);
         });
+    }
+
+    boolean hasPortalKey() {
+        return keyFile().getBaseFile().exists();
+    }
+
+    void reviewPortal(Object owner, JSONObject page, Consumer<JSObject> done) {
+        runOperation(owner, () -> reviewPage(page), done);
     }
 
     private JSObject perform(String action, PluginCall call) throws Exception {
@@ -134,7 +156,10 @@ public class GigaChatPractice extends Plugin {
         Object index = call.getData().opt("page");
         JSONArray pages = pages(call.getString("lang"));
         if (!(index instanceof Integer) || pages.optJSONObject((Integer) index) == null) return result("error", "invalid-page");
-        JSONObject page = pages.getJSONObject((Integer) index);
+        return reviewPage(pages.getJSONObject((Integer) index));
+    }
+
+    private JSObject reviewPage(JSONObject page) throws Exception {
         String key = readKey();
         if (key == null) return result("error", "disconnected");
         if (token == null || expiresAt <= System.currentTimeMillis() + 30000) {
@@ -142,7 +167,8 @@ public class GigaChatPractice extends Plugin {
             rememberToken(auth, accessToken(auth));
         }
         JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
-        String format = page.getJSONArray("answer").length() == 1 ? "singleFormat" : "format";
+        JSONObject quiz = new JSONObject(asset("practice-quiz.json"));
+        String format = singleChoice(page) ? "singleFormat" : "format";
         JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", quiz.getInt("maxOutputTokens"))
             .put("temperature", 0.1).put("response_format", quiz.getJSONObject(format))
             .put("messages", new JSONArray().put(message));
@@ -174,7 +200,7 @@ public class GigaChatPractice extends Plugin {
     private JSObject suggestion(String content, JSONObject page) throws JSONException {
         if (content.length() > 2000) return result("error", "response");
         JSONObject answer = new JSONObject(content.trim().replaceFirst("(?is)^```(?:json)?\\s*(.*?)\\s*```$", "$1"));
-        boolean single = page.getJSONArray("answer").length() == 1;
+        boolean single = singleChoice(page);
         Object raw = answer.opt("choices");
         if (!single && !(raw instanceof JSONArray)) return result("error", "response");
         JSONArray entries = raw instanceof JSONArray ? (JSONArray) raw : new JSONArray().put(raw);
@@ -201,7 +227,7 @@ public class GigaChatPractice extends Plugin {
     }
 
     private JSONArray pages(String lang) throws IOException, JSONException {
-        if (quiz == null) quiz = new JSONObject(asset("practice-quiz.json"));
+        JSONObject quiz = new JSONObject(asset("practice-quiz.json"));
         JSONObject localized = quiz.getJSONObject("en".equals(lang) ? "en" : "ru");
         JSONArray pages = localized.getJSONArray("pages");
         for (int i = 0; i < pages.length(); i++) {
@@ -215,6 +241,10 @@ public class GigaChatPractice extends Plugin {
             page.put("prompt", prompt.toString());
         }
         return pages;
+    }
+
+    private static boolean singleChoice(JSONObject page) throws JSONException {
+        return page.has("single") ? page.getBoolean("single") : page.getJSONArray("answer").length() == 1;
     }
 
     private JSONObject authorize(String key) throws Exception {
@@ -279,7 +309,7 @@ public class GigaChatPractice extends Plugin {
         return sockets;
     }
 
-    private String asset(String name) throws IOException {
+    String asset(String name) throws IOException {
         try (InputStream input = getContext().getAssets().open("public/" + name)) { return readText(input); }
     }
 
@@ -337,9 +367,10 @@ public class GigaChatPractice extends Plugin {
         }
     }
 
-    private void cancelRequest() {
+    void cancelRequest(Object owner) {
         HttpsURLConnection active;
         synchronized (connectionLock) {
+            if (owner != null && requestOwner != owner) return;
             cancelled = true;
             active = connection;
         }
@@ -348,7 +379,7 @@ public class GigaChatPractice extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        cancelRequest();
+        cancelRequest(null);
         worker.shutdownNow();
     }
 

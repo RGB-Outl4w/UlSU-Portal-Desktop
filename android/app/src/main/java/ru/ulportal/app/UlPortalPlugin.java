@@ -368,6 +368,7 @@ public class UlPortalPlugin extends Plugin {
             cover.addView(logo, new FrameLayout.LayoutParams((int) (64 * dp), (int) (64 * dp), Gravity.CENTER));
             cover.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             cover.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (3 * dp), Gravity.TOP));
+            PortalQuizOverlay quiz = login ? null : quizOverlay(activity, cover, web);
             boolean[] done = { false }, closing = { false };
             web.setWebChromeClient(new WebChromeClient() {
                 @Override
@@ -409,6 +410,7 @@ public class UlPortalPlugin extends Plugin {
             close[0] = () -> {
                 if (closing[0]) return;
                 closing[0] = true;
+                if (quiz != null) quiz.pageStarted();
                 overlayBacks.remove(back);
                 pageCloses.remove(close[0]);
                 if (login) {
@@ -424,6 +426,7 @@ public class UlPortalPlugin extends Plugin {
             web.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageStarted(WebView view, String page, Bitmap favicon) {
+                    if (quiz != null) quiz.pageStarted();
                     if (!login && isLoginPage(page)) ScheduleWidget.clear(getContext());
                     // Leaving the sign-in pages: the portal itself (/my/) loads next. Keep it out of sight.
                     if (login && page.startsWith(BASE + "/") && !isLoginPage(page)) view.animate().alpha(0f).setDuration(120);
@@ -441,6 +444,7 @@ public class UlPortalPlugin extends Plugin {
                     fitWidth(view);
                     if (isLoginPage(page)) loginStyle(view);
                     if (closing[0]) return;
+                    if (quiz != null) quiz.pageFinished(page);
                     if (!login || isLoginPage(page) || !page.startsWith(BASE + "/")) {
                         view.animate().alpha(1f).setDuration(180);
                         return;
@@ -489,6 +493,17 @@ public class UlPortalPlugin extends Plugin {
             web.requestFocus();
             web.loadUrl(url);
         });
+    }
+
+    private PortalQuizOverlay quizOverlay(AppCompatActivity activity, FrameLayout cover, WebView web) {
+        com.getcapacitor.PluginHandle handle = getBridge().getPlugin("GigaChatPractice");
+        if (handle == null || !(handle.getInstance() instanceof GigaChatPractice provider)) return null;
+        try {
+            return new PortalQuizOverlay(activity, cover, web, provider);
+        } catch (java.io.IOException | org.json.JSONException error) {
+            android.util.Log.w("UlPortal", "Quiz assistant assets could not be loaded");
+            return null;
+        }
     }
 
     // Portal pages are desktop-width in places (wide tables, fixed-width blocks, big images): make them fit
