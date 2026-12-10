@@ -45,9 +45,10 @@ function send(target, { authorization, body, signal }) {
   });
 }
 
-function pagesFor(lang) {
+function pagesFor(lang, extraPages) {
   const { instruction, single, multiple, pages } = lang === 'en' ? quiz.en : quiz.ru;
-  return pages.map((page) => ({
+  const fixtures = lang === 'en' ? [...pages, ...extraPages] : pages;
+  return fixtures.map((page) => ({
     ...page,
     prompt: [page.answer.length === 1 ? single : `${instruction}\n${multiple}`,
       page.question, ...page.options.map((option, index) => `${index}. ${option}`)].join('\n'),
@@ -95,7 +96,7 @@ function errorCode(error, signal) {
   return 'network';
 }
 
-function createGigaChat({ read, save, remove, request = send, writtenQuestion }) {
+function createGigaChat({ read, save, remove, request = send, writtenQuestion, extraPages = [] }) {
   const written = writtenQuestion ? {
     question: writtenQuestion,
     prompt: `${writtenQuestion}\nAnswer in two short sentences and mention a trade-off.`,
@@ -111,7 +112,7 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion })
     return { authorization: `Bearer ${info.access_token}`, expiresAt: expires < 1e12 ? expires * 1000 : expires };
   }
   return async (action, { key, lang, page } = {}) => {
-    if (action === 'quiz') return { pages: pagesFor(lang), ...(written ? { written } : {}) };
+    if (action === 'quiz') return { pages: pagesFor(lang, extraPages), ...(written ? { written } : {}) };
     if (action === 'cancel') {
       active?.abort();
       return {};
@@ -129,7 +130,7 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion })
     const writtenReview = action === 'reviewWritten' && Boolean(written);
     if (action !== 'connect' && action !== 'review' && !writtenReview) return { error: 'unsupported' };
     const connect = action === 'connect';
-    const fixture = writtenReview ? written : Number.isInteger(page) ? pagesFor(lang)[page] : undefined;
+    const fixture = writtenReview ? written : Number.isInteger(page) ? pagesFor(lang, extraPages)[page] : undefined;
     if (!connect && !fixture) return { error: 'invalid-page' };
     if (connect) {
       key = typeof key === 'string' ? key.trim() : '';

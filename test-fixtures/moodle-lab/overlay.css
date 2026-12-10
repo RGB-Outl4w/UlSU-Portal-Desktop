@@ -1,0 +1,42 @@
+:host {
+  --surface: #fff;
+  --quiet: #f3f5fa;
+  --text: #192536;
+  --muted: #4b5c72;
+  --line: #dce3ed;
+  --accent: #244eaa;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: var(--text);
+}
+@media (prefers-color-scheme: dark) {
+  :host { --surface: #222630; --quiet: #282e39; --text: #f0f3f8; --muted: #bac5d8; --line: #424a5a; --accent: #3866bf; }
+}
+[hidden] { display: none !important; }
+button { font: inherit; cursor: pointer; }
+button:disabled { opacity: .65; cursor: default; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #6f9aff; outline-offset: 3px; }
+#lab-toggle, #lab-panel { position: fixed; right: 16px; z-index: 1060; }
+#lab-toggle {
+  bottom: 16px; width: 48px; height: 48px; border: 0; border-radius: 50%; color: white; background: var(--accent);
+  box-shadow: 0 6px 20px #111f3550; touch-action: none; font-weight: 700;
+}
+#lab-panel {
+  bottom: 76px; width: min(390px, calc(100vw - 32px)); max-height: min(600px, calc(100dvh - 92px)); overflow: auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 15px 48px #10172c50;
+}
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+h2, p { margin: 0; }
+h2 { font-size: 17px; }
+header p, #lab-scope { color: var(--muted); }
+#lab-close { border: 0; border-radius: 8px; background: var(--quiet); color: var(--text); min-width: 40px; min-height: 40px; }
+.body { display: grid; gap: 12px; padding: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button { padding: 8px 12px; min-height: 42px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--quiet); }
+.actions #lab-review { background: var(--accent); color: white; border-color: transparent; }
+summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+pre, #lab-result { padding: 10px 12px; margin: 0; border-radius: 8px; background: var(--quiet); overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; font: 12px/1.5 ui-monospace, "Cascadia Mono", monospace; }
+ul { margin: 4px 0; padding-inline-start: 20px; }
+.explanation { font-style: italic; }
+.usage { margin-top: 6px; color: var(--muted); font: 12px/1.5 ui-monospace, "Cascadia Mono", monospace; }
+#lab-result:empty, #lab-status:empty { display: none; }

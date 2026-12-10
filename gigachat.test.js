@@ -168,3 +168,25 @@ test('only the sandbox can ask for a written example, and draft text never enter
   assert.equal(sent.response_format, undefined);
   assert.doesNotMatch(calls.at(-1).body, /private/);
 });
+
+test('a Moodle-only true/false fixture uses the single-choice contract', async () => {
+  const additional = { question: 'A primary key uniquely identifies a table row.', options: ['True', 'False'], answer: [0] };
+  const { run: standard } = fixture();
+  assert.equal((await standard('quiz', { lang: 'en' })).pages.length, 2);
+
+  let payload;
+  const lab = createGigaChat({
+    read: () => key,
+    extraPages: [additional],
+    request: async (target, options) => {
+      if (target === 'token') return { access_token: 'mock-token', expires_at: Date.now() + 1800000 };
+      payload = JSON.parse(options.body);
+      return { choices: [{ message: { content: '{"choice":0,"explanation":"A primary key is unique."}' } }] };
+    },
+  });
+  const { pages } = await lab('quiz', { lang: 'en' });
+  assert.equal(pages.length, 3);
+  assert.deepEqual(await lab('review', { lang: 'en', page: 2 }), { choices: [0], explanation: 'A primary key is unique.' });
+  assert.equal(payload.messages[0].content, pages[2].prompt);
+  assert.equal(payload.response_format.schema.properties.choice.type, 'integer');
+});

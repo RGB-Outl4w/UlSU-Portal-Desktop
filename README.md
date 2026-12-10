@@ -110,6 +110,8 @@ The app encrypts the key on this device. **Disconnect GigaChat** removes it from
 
 For a browser-style attempt from source, quit the running desktop app and run `npm start -- --quiz-fixture`. Select **Attempt quiz now** and open the draggable **AI** button. **Scripted review** runs locally, and **Ask about the choices** uses the personal GigaChat key saved in the desktop app. On page two, **Ask about the written question** makes a separate request for a short sample answer. Only the built-in prompts are sent. Your written draft stays on your device. This test window is available in development builds.
 
+The [local Moodle lab](test-fixtures/moodle-lab/README.md) runs the draggable overlay on actual Moodle attempt pages using synthetic questions.
+
 ## How it works
 
 - **Sign-in.** The app opens the portal's real login page in its own window. You enter your login, password and MAX code there. The app never reads those fields.

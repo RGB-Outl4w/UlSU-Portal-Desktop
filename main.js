@@ -10,6 +10,9 @@ const { pathToFileURL } = require('node:url');
 const StudySource = require('./study-source');
 const { createGigaChat } = require('./gigachat');
 const QUIZ_FIXTURE = !app.isPackaged && process.argv.includes('--quiz-fixture');
+const MOODLE_LAB = !app.isPackaged && process.argv.includes('--moodle-lab');
+const LOCAL_QUIZ = QUIZ_FIXTURE || MOODLE_LAB;
+const MOODLE_LAB_ORIGIN = 'http://127.0.0.1:39170';
 const CLIENT_PAGE = QUIZ_FIXTURE ? 'test-fixtures/quiz-sandbox.html' : 'index.html';
 const { courseGrades, changedGrades, deadlineReminders, notificationBody, DAY } = require('./alerts');
 
@@ -795,6 +798,7 @@ app.whenReady().then(() => {
   };
   const gigaChat = createGigaChat({
     writtenQuestion: QUIZ_FIXTURE ? 'Explain when to add an index.' : undefined,
+    extraPages: MOODLE_LAB ? require('./test-fixtures/moodle-lab/extra-questions.json') : undefined,
     read: () => {
       if (!fs.existsSync(gigaKeyFile)) return undefined;
       checkGigaStorage();
@@ -814,7 +818,15 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('gigaChat', (event, action, args) => {
     const frame = event.senderFrame;
-    if (event.sender !== mainWin?.webContents || !frame || frame.parent || frame.url !== gigaClientUrl) return { error: 'unsupported' };
+    if (event.sender !== mainWin?.webContents || !frame || frame.parent) return { error: 'unsupported' };
+    if (MOODLE_LAB) {
+      if (!URL.canParse(frame.url)) return { error: 'unsupported' };
+      const url = new URL(frame.url);
+      if (url.origin !== MOODLE_LAB_ORIGIN || url.pathname !== '/mod/quiz/attempt.php'
+        || !/^\d+$/.test(url.searchParams.get('attempt') || '') || !['quiz', 'status', 'review', 'cancel'].includes(action)) {
+        return { error: 'unsupported' };
+      }
+    } else if (frame.url !== gigaClientUrl) return { error: 'unsupported' };
     if (QUIZ_FIXTURE && !['quiz', 'status', 'review', 'reviewWritten', 'cancel'].includes(action)) return { error: 'unsupported' };
     return gigaChat(action, args ?? {});
   });
@@ -876,7 +888,7 @@ app.whenReady().then(() => {
   // Renderer picks system/light/dark; Mica, title bar buttons and prefers-color-scheme all follow nativeTheme.
   ipcMain.handle('theme', (_e, mode) => { nativeTheme.themeSource = mode; });
   const symbolColor = () => (nativeTheme.shouldUseDarkColors ? '#e4e8f1' : '#1b2333');
-  nativeTheme.on('updated', () => { if (IS_WIN && !QUIZ_FIXTURE) mainWin.setTitleBarOverlay({ symbolColor: symbolColor() }); });
+  nativeTheme.on('updated', () => { if (IS_WIN && !LOCAL_QUIZ) mainWin.setTitleBarOverlay({ symbolColor: symbolColor() }); });
 
   Menu.setApplicationMenu(appMenu()); // Windows: none (frees Ctrl+R for the app's refresh); macOS: Edit/Window roles
   mainWin = new BrowserWindow({
@@ -885,7 +897,7 @@ app.whenReady().then(() => {
     show: !process.argv.includes('--hidden'),
     // Windows: custom title bar over Mica (ponytail: Mica needs Windows 11; Windows 10 gets the
     // transparent fallback). macOS: native traffic lights on a solid background for now (P2: vibrancy).
-    ...(QUIZ_FIXTURE ? {} : IS_WIN ? {
+    ...(LOCAL_QUIZ ? {} : IS_WIN ? {
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#00000000', symbolColor: symbolColor(), height: 44 },
       backgroundMaterial: 'mica',
@@ -900,12 +912,29 @@ app.whenReady().then(() => {
     }),
     // Same partition so course images (pluginfile.php) load with the session cookie.
     // plugins: Chromium's PDF viewer only runs with it (otherwise PDFs render blank).
-    webPreferences: QUIZ_FIXTURE
-      ? { preload: path.join(__dirname, 'test-fixtures', 'quiz-preload.js') }
+    webPreferences: LOCAL_QUIZ
+      ? { partition: 'ulportal-quiz-lab', preload: path.join(__dirname, 'test-fixtures', 'quiz-preload.js') }
       : { partition: PARTITION, preload: path.join(__dirname, 'preload.js'), plugins: true },
   });
-  mainWin.loadFile(CLIENT_PAGE);
-  if (QUIZ_FIXTURE) {
+  if (MOODLE_LAB) {
+    const contents = mainWin.webContents;
+    const isLocal = (url) => new URL(url).origin === MOODLE_LAB_ORIGIN;
+    contents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+      callback({ cancel: !isLocal(details.url) });
+    });
+    const allowLocalOnly = (event, url) => { if (!isLocal(url)) event.preventDefault(); };
+    contents.on('will-navigate', allowLocalOnly);
+    contents.on('will-redirect', allowLocalOnly);
+    contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+      if (isMainFrame && !isInPlace) gigaChat('cancel');
+    });
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    mainWin.loadURL(`${MOODLE_LAB_ORIGIN}/ulportal-quiz-lab/start.php`).catch(() => {
+      dialog.showErrorBox('Local Moodle lab', 'Start the seeded Moodle site at http://127.0.0.1:39170 before opening the lab.');
+      app.quit();
+    });
+  } else mainWin.loadFile(CLIENT_PAGE);
+  if (LOCAL_QUIZ) {
     mainWin.on('closed', () => app.quit());
     return;
   }
