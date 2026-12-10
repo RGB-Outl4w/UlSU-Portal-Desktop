@@ -155,6 +155,52 @@ const Study = (() => {
     return gap >= -scale * .35 && gap <= scale * .1 ? '' : ' ';
   }
 
+  function pdfTextBoxes(tree) {
+    const boxes = new Map();
+    const pending = tree ? [tree] : [];
+    while (pending.length) {
+      const node = pending.pop();
+      const children = node.children || [];
+      // Word maps its Textbox tag to Sect. Limit reflow to small paragraph-only groups.
+      if (node.role !== 'Sect' || !children.length || children.length > 2 || children.some((child) => child.role !== 'P')) {
+        for (const child of children) pending.push(child);
+        continue;
+      }
+      const parts = [...children];
+      const ids = [];
+      let supported = true;
+      for (let i = 0; i < parts.length && parts.length <= 64; i++) {
+        const part = parts[i];
+        if (part.type === 'content' && part.id) ids.push(part.id);
+        else if (part.role === 'P' || part.role === 'Span') {
+          for (const child of part.children || []) parts.push(child);
+        } else {
+          supported = false;
+          break;
+        }
+      }
+      if (supported && parts.length <= 64) for (const id of ids) boxes.set(id, node);
+    }
+    return boxes;
+  }
+
+  function pdfBoxSeparator(previous, item) {
+    const [a, b, , , x, y] = previous.transform;
+    if (previous.dir !== 'ltr' || item.dir !== 'ltr' || a <= 0 || Math.abs(b) > a * .1) return ' ';
+    const dy = y - item.transform[5];
+    const dx = item.transform[4] - x;
+    if (Math.abs(dy) > a * .75) {
+      // A tiny centered Cyrillic ending can wrap without a printed hyphen in a text box.
+      const centered = Math.abs(dx + (item.width - previous.width) / 2) <= a * .6;
+      const shortEnding = /^(?:ые|ие|нн?ые)[)»”]?$/.test(item.str.trim());
+      if (dy > 0 && dy <= a * 1.8 && centered && previous.width >= item.width * 1.8 &&
+          shortEnding && /[а-яё]$/i.test(previous.str.trimEnd())) return '';
+      return '\n';
+    }
+    if (dx - previous.width > a * 1.5) return '\n';
+    return /\s$/.test(previous.str) || /^\s/.test(item.str) ? ' ' : pdfRunSeparator(previous, item);
+  }
+
   async function pdfText(bytes, signal) {
     const pdf = await import('./study-vendor/pdf.min.mjs');
     check(signal);
@@ -178,20 +224,42 @@ const Study = (() => {
       for (let number = 1; number <= doc.numPages; number++) {
         check(signal);
         const page = await doc.getPage(number);
-        const stream = page.streamTextContent().getReader();
+        const boxes = pdfTextBoxes(await page.getStructTree().catch(() => null));
+        check(signal);
+        const stream = page.streamTextContent({ includeMarkedContent: boxes.size > 0 }).getReader();
+        const marks = [];
         let text = '';
         let previous;
+        let lastBox;
+        let boxRun;
         try {
           for (let result = await stream.read(); !result.done; result = await stream.read()) {
             check(signal);
             for (const item of result.value.items) {
+              if (item.type === 'beginMarkedContent' || item.type === 'beginMarkedContentProps') {
+                marks.push(boxes.get(item.id) || marks.at(-1));
+              } else if (item.type === 'endMarkedContent') {
+                marks.pop();
+              }
               if (typeof item.str !== 'string') continue;
-              const line = (item.str ? pdfRunSeparator(previous, item) + item.str : '') + (item.hasEOL ? '\n' : '');
+              const box = marks.at(-1);
+              if ((box || lastBox) && !item.str.trim()) continue;
+              const boundary = box !== lastBox && text && !text.endsWith('\n') ? '\n' : '';
+              let line;
+              if (box) {
+                const separator = box === lastBox ? pdfBoxSeparator(boxRun, item) : boundary;
+                line = separator + item.str.trim();
+                boxRun = item;
+                previous = null;
+              } else {
+                line = boundary + (item.str ? pdfRunSeparator(previous, item) + item.str : '') + (item.hasEOL ? '\n' : '');
+                if (item.hasEOL) previous = null;
+                else if (item.str) previous = item;
+              }
+              lastBox = box;
               size += line.length;
               if (size > maxItemText) fail('LIMIT');
               text += line;
-              if (item.hasEOL) previous = null;
-              else if (item.str) previous = item;
             }
           }
         } finally {
