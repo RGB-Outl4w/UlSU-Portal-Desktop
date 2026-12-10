@@ -3,6 +3,35 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
+test('Android beta finds the release candidate while stable stays on its channel', async () => {
+  const window = {};
+  const stable = { tag_name: 'v1.2.12' };
+  const beta = { tag_name: 'v1.3.0-beta.9' };
+  const rc = { tag_name: 'v1.3.0-rc.1', assets: [{
+    name: 'ULSU-Portal-Android-1.3.0-rc.1.apk', digest: 'sha256:' + '0'.repeat(64),
+  }] };
+  let version = '1.3.0-beta.9';
+  runInNewContext(readFileSync(`${__dirname}/portal-android.js`, 'utf8'), {
+    window, indexedDB: { open: () => ({}) }, document: { addEventListener() {} }, setInterval() {}, btoa,
+    Capacitor: {
+      async nativePromise(plugin, method, request) {
+        if (plugin === 'UlPortal' && method === 'info') return { version };
+        assert.equal(`${plugin}.${method}`, 'CapacitorHttp.request');
+        assert.ok(request.url.endsWith(version.includes('-') ? '/releases?per_page=20' : '/releases/latest'));
+        return { status: 200, data: version.includes('-') ? [beta, stable, rc] : stable };
+      },
+    },
+  });
+  const candidate = await window.portal.checkUpdate();
+  assert.equal(candidate.latest, '1.3.0-rc.1');
+  assert.equal(candidate.update, true);
+  assert.equal(candidate.asset, true);
+  version = '1.2.12';
+  const stableResult = await window.portal.checkUpdate();
+  assert.equal(stableResult.latest, version);
+  assert.equal(stableResult.update, false);
+});
+
 test('Android personal files send Moodle a multipart body with the complete file', async () => {
   const window = {};
   const requests = [];

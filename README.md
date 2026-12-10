@@ -7,7 +7,7 @@
 **An unofficial app for [portal.ulsu.ru](https://portal.ulsu.ru), the student portal of Ulyanovsk State University, on Windows, macOS and Android.**
 Stay signed in, see your day at a glance, and keep courses, deadlines, grades and messages one click away.
 
-[![Version](https://img.shields.io/badge/version-1.2.12-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
+[![Stable version](https://img.shields.io/badge/stable-1.2.12-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-12a06a)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android-5c677d)](#install)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f)](https://www.electronjs.org)
@@ -31,7 +31,7 @@ The portal logs you out every time you close the browser, and signing back in me
 |---|---|
 | **Today** | Live "now / next class" banner, today's classes, upcoming deadlines, latest notifications, debts. Blocks can be moved, resized, added and removed |
 | **Schedule** | Current and next week with the I/II week parity, the class in progress highlighted |
-| **Android widget** (1.3.0 beta) | Add **ULSU timetable** from your launcher’s widget picker. It shows the next class from your saved timetable, even offline. Tap it to open Schedule. |
+| **Android widget** (1.3.0 prerelease) | Add **ULSU timetable** from your launcher’s widget picker. It shows the next class from your saved timetable, even offline. Tap it to open Schedule. |
 | **Calendar** | Month view with classes and course events; later weeks estimated from the I/II alternation |
 | **Courses** | Courses open inside the app: sections, completion checkboxes, a materials gallery, an in-app PDF viewer, folders, presentations in one click (system app), participants, favourites, the 3 most recent courses; the same filter and sort as the portal's Course overview, shared with the website |
 | **Deadlines & grades** | Upcoming and overdue work; grades with sorting and filters, and every graded item of a course |
@@ -54,22 +54,22 @@ Real screenshots of the app. Names, the group and the avatar are replaced with s
 
 ## Install
 
-Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**. Beta builds are listed under [Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases).
+Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest)**. For **1.3.0-rc.1**, use the release candidate on [Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases).
 
 | Your device | File |
 |---|---|
 | Windows 10/11 | `ULSU-Portal-Desktop-Setup-<version>.exe` |
-| Mac with Apple M1–M4 | `ULSU-Portal-Desktop-<version>-arm64.dmg` |
-| Mac with Intel | `ULSU-Portal-Desktop-<version>-x64.dmg` |
+| Mac with Apple silicon, macOS 13+ | `ULSU-Portal-Desktop-<version>-arm64.dmg` |
+| Mac with Intel, macOS 13+ | `ULSU-Portal-Desktop-<version>-x64.dmg` |
 | Android 10+ phone | `ULSU-Portal-Android-<version>.apk` |
 
 Not sure which Mac you have?  → **About This Mac** → **Chip**.
 
 **Windows:** run the installer. The installer isn't code-signed yet, so SmartScreen may warn: **More info** → **Run anyway**.
 
-**macOS 12+:** open the `.dmg` and drag the app to **Applications**. The app isn't notarized by Apple yet, so the first launch needs one extra step:
+**macOS 13+:** open the `.dmg` and drag the app to **Applications**. The app isn't notarized by Apple yet, so the first launch needs one extra step:
 - **macOS 15 and newer:** open the app once, then **System Settings** → **Privacy & Security** → **Open Anyway**.
-- **macOS 12–14:** Control-click the app → **Open** → **Open**.
+- **macOS 13–14:** Control-click the app → **Open** → **Open**.
 - If macOS still refuses, run in Terminal: `xattr -dr com.apple.quarantine "/Applications/ULSU Portal Desktop.app"`
 
 **Android 10+:** download the signed `.apk` from [GitHub Releases](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases) and open it on your phone. Android may ask you to allow your browser or file manager to install apps. This is the normal per-source permission for installing an APK. [Android installation guide](https://developer.android.com/distribute/marketing-tools/alternative-distribution#user-opt-in)
@@ -89,13 +89,13 @@ npm start
 
 Requires [Node.js](https://nodejs.org) 22.13 or newer.
 
-### AI Study Assistant (1.3.0 beta)
+### AI Study Assistant (1.3.0 prerelease)
 
 In **Courses**, open **AI Study Assistant** from a course, section, material row or reader. Select the whole section, a topic group, or individual materials. Extract text, choose a template or enter your own instructions, then review the prompt and its estimated size. You can copy it, save a UTF-8 TXT file, or copy it and open ChatGPT to paste it yourself. The assistant creates prompts. The AI service produces answers only after you choose to share a prompt.
 
 The app reads Moodle pages and printable books, section descriptions and labels, selectable PDF text, DOCX and PPTX. Prompts assign IDs to readable sources for citation and list any selected materials that were skipped or only partly read. Scanned PDFs, videos, and legacy DOC/PPT need a separate text source. The portal may mark fetched material as viewed. Extraction uses the current session and takes place on your device. Closing the dialog clears the extracted text, and sending a prompt to any external service is your choice.
 
-### Quiz assistant and GigaChat (1.3.0 beta)
+### Quiz assistant and GigaChat (1.3.0 opt-in pilot)
 
 Use the **?** button next to a quiz in **Courses** for the connection guide and personal key setup. Start the attempt in Moodle, open the floating **AI** button, and expand the request preview to see what **Ask GigaChat** will send. The assistant supports pages with one visible single-choice, multiple-choice, true/false, matching question with a shared answer list, or short-answer question. GigaChat shows its suggestion in the assistant panel. Your selections and typed answers stay in Moodle. Use the assistant where your course permits AI assistance and you can share the displayed text.
 
@@ -121,7 +121,7 @@ The [local Moodle lab](test-fixtures/moodle-lab/README.md) runs the draggable ov
 - **Data.** The portal has no public API for this, so the app uses the same requests the website makes, and reads some pages (schedule, academic record, study plan) directly.
 - **Speed and offline.** Each section first shows its saved copy instantly, then refreshes quietly from the network.
 
-### Deadline reminders and course grade alerts (1.3.0 beta)
+### Deadline reminders and course grade alerts (1.3.0 prerelease)
 
 Enable either in Settings. Reminders cover actionable deadlines in the next 24 hours. Grade alerts track changes to course grades shown on the Grades screen. The first check records current values. Checks run while the desktop app is open or in the tray, and through Android’s background refresh, whose timing depends on the device.
 

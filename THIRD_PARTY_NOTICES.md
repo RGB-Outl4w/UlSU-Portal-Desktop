@@ -43,7 +43,36 @@ The interface uses fonts installed with Windows (Segoe UI Variable, Segoe UI).
 
 Лицензии и уведомления PDF.js, таблиц Adobe CMap, стандартных шрифтов PDF и zip.js входят в сборки приложения по указанным путям.
 
-## GigaChat practice quiz / Тренировочный тест с GigaChat
+## Capacitor
+
+The Android app uses [Capacitor](https://capacitorjs.com/) to run the shared interface and connect it to native Android functionality.
+Приложение для Android использует Capacitor для общего интерфейса и доступа к функциям Android.
+
+```
+MIT License
+
+Copyright (c) 2017-present Drifty Co.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## GigaChat quiz assistant / Помощник по тестам с GigaChat
 
 `gigachat-root.crt` is the public Russian Trusted Root CA certificate [published at the download URL documented by Sber](https://developers.sber.ru/docs/ru/gigachat/certificates). The app uses it only for TLS verification of the two fixed GigaChat API hosts and does not add it to the device's trust store. SHA-256 certificate fingerprint `D26D2D0231B7C39F92CC738512BA54103519E4405D68B5BD703E9788CA8ECF31`.
 
