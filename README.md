@@ -95,7 +95,7 @@ In **Courses**, open **AI Study Assistant** from a course, section, material row
 
 The app reads Moodle pages and printable books, section descriptions and labels, selectable PDF text, DOCX and PPTX. Prompts assign IDs to readable sources for citation and list any selected materials that were skipped or only partly read. Scanned PDFs, videos, and legacy DOC/PPT need a separate text source. The portal may mark fetched material as viewed. Extraction uses the current session and takes place on your device. Closing the dialog clears the extracted text, and sending a prompt to any external service is your choice.
 
-### Quiz assistant and GigaChat (unreleased)
+### Quiz assistant and GigaChat (1.3.0 beta)
 
 In **Courses**, open a Moodle quiz and start the attempt yourself. Open the floating **AI** button, check the question and choices in the request preview, and select **Ask GigaChat**. The first version supports pages with one visible single-choice, multiple-choice, or true/false question. Review other question types manually. GigaChat shows its suggestion in the assistant panel. Answering, moving between pages, and submitting remain in Moodle. Use the assistant where your course permits AI assistance and you can share the displayed text.
 

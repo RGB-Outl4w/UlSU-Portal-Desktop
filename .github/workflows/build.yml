@@ -48,6 +48,8 @@ jobs:
       - name: Check tag matches package.json version
         if: startsWith(github.ref, 'refs/tags/')
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: Test the quiz assistant overlay
+        run: npx electron portal-quiz.electron.test.js
       - run: npm run dist:mac
 
       - name: Verify signatures (ad-hoc) and architectures
