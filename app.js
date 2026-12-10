@@ -1472,12 +1472,20 @@ function exportBtn(table) {
 // PDFs use Chromium's built-in viewer, video files a <video>. The bytes come through the main
 // process (it has the session cookie) and are shown from a local blob: URL.
 let blobUrl;
+function readerLoading() {
+  return h('div', { class: 'reader-loading', role: 'status' },
+    h('div', { class: 'reader-loading-panel' },
+      h('span', { class: 'reader-loading-icon', 'aria-hidden': 'true' }, icon('download')),
+      h('span', {}, T('Загрузка файла…')),
+      h('span', { class: 'reader-loading-track', 'aria-hidden': 'true' })));
+}
+
 async function openFile(a, kind) {
   if (kind === 'pdf' && portal.platform === 'android') { // Android WebView has no PDF viewer: system app
     portal.download(a.url, a.name).then(() => a.completion && !a.completion.done && refreshCourse(), (e) => showReader(a, errorBox(e)));
     return;
   }
-  showReader(a, msg(T('Загрузка файла…')), true);
+  showReader(a, readerLoading(), true);
   try {
     const { type, bytes } = await portal.file(a.url);
     if (!$('#reader').open || $('#reader-title').textContent !== a.name) return; // closed or switched meanwhile
@@ -1496,7 +1504,7 @@ async function openFile(a, kind) {
 
 // No viewer for presentations in the app: one click fetches the file and opens it in the system app.
 async function openSlides(a) {
-  showReader(a, msg(T('Загрузка файла…')));
+  showReader(a, readerLoading());
   try {
     await portal.openLocal(a.url, a.name);
     if ($('#reader').open && $('#reader-title').textContent === a.name) {
@@ -1649,7 +1657,7 @@ function studyItemButton(item) {
 
 function openStudy(course, topic, items, groups = [], initialSelection = items) {
   const dlg = $('#study');
-  if (dlg.open || !items.length) return;
+  if (dlg.open || dlg.firstChild || !items.length) return;
   const trigger = document.activeElement;
   const courseId = ui.course.id;
   const title = T('ИИ-помощник по учёбе');
@@ -1664,6 +1672,8 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const info = h('p', { class: 'sub', role: 'status' });
   const selection = h('p', { class: 'sub', role: 'status' });
   const feedback = h('p', { class: 'sub', role: 'status' });
+  const activity = h('span', { class: 'study-activity', role: 'status', hidden: '' },
+    h('span', { class: 'study-activity-icon', 'aria-hidden': 'true' }, icon('sparkles')), T('Извлечение…'));
   const preview = h('textarea', { readonly: '', rows: '8', 'aria-label': T('Предпросмотр промта') });
   const template = select(Study.templates.map(([label], i) => [i, T(label)]), 0, update);
   template.id = 'study-template';
@@ -1770,7 +1780,9 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     ].filter(Boolean).join(' · ');
     selection.textContent = T('Выбрано материалов: {0} из {1}', active.length, items.length);
     extract.disabled = !!run || !active.length;
+    extract.hidden = !!run;
     cancel.hidden = !run;
+    activity.hidden = !run;
     if (scope) scope.disabled = !!run;
     all.disabled = none.disabled = !!run;
     for (const row of rows) row.pick.disabled = !!run;
@@ -1785,23 +1797,29 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       h('p', { class: 'sub' }, T('Текст извлекается на устройстве. Приложение составляет промт для внешнего ИИ. Портал может отметить материалы просмотренными.')),
       h('div', { class: 'study-actions' }, scope, all, none),
       selection, h('div', { class: 'study-list' }, rows.map((row) => row.el)),
-      h('div', { class: 'study-actions' }, extract, cancel),
+      h('div', { class: 'study-actions' }, extract, activity, cancel),
       h('div', { class: 'study-field' }, h('span', { id: 'study-template-label' }, T('Шаблон задания')), template), customField,
       h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), info, feedback),
     h('div', { class: 'study-actions study-footer' }, copy, save, chat));
   const background = () => { if (mobile && document.hidden) run?.abort(); };
   document.addEventListener('visibilitychange', background);
-  dlg.addEventListener('close', () => {
+  dlg.addEventListener('close', async () => {
     const previous = run;
     run = null;
     previous?.abort();
     itemsRead.clear();
     document.removeEventListener('visibilitychange', background);
-    if (!dlg.open) {
-      dlg.replaceChildren();
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-      if (refreshAfter && current === 'course' && ui.course.id === courseId) refreshCourse();
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    // Keep the content through the exit, with a bound for throttled or hidden windows.
+    const animations = dlg.getAnimations();
+    if (animations.length) {
+      await Promise.race([
+        Promise.allSettled(animations.map((animation) => animation.finished)),
+        new Promise((resolve) => setTimeout(resolve, 300)),
+      ]);
     }
+    dlg.replaceChildren();
+    if (refreshAfter && current === 'course' && ui.course.id === courseId) refreshCourse();
   }, { once: true });
   update();
   dlg.showModal();
