@@ -1,9 +1,18 @@
 # Changelog / История изменений
 
-## Unreleased / Ещё не выпущено
+## 1.3.0-beta.9 — 2026-12-11 (pre-release)
 
-- The quiz assistant handles dropdown matching and short-answer questions, numbers choices from one, and remembers launcher placement as you move between questions. The Courses help button opens GigaChat setup, and the refreshed overlay has a collapsed request preview and reduced-motion support.
-- Помощник поддерживает сопоставление с выпадающими списками и краткие ответы, нумерует варианты с единицы и запоминает положение кнопки при переходе между вопросами. Кнопка помощи в курсах открывает подключение GigaChat. Предпросмотр запроса свёрнут по умолчанию, анимации учитывают настройку уменьшенного движения.
+**English**
+- The quiz assistant supports Moodle dropdown matching and short-answer questions. It numbers answer choices from one and leaves selections and typed answers in Moodle.
+- The **?** button next to a quiz in Courses opens the GigaChat setup and personal key guide.
+- The request preview starts collapsed. The refreshed panel has themed scrollbars, animated feedback, and reduced-motion support.
+- On desktop, the panel stays docked and can be resized vertically. The assistant remembers the launcher's position and the panel's height between questions.
+
+**Русский**
+- Помощник поддерживает сопоставление с выпадающими списками и краткие ответы. Варианты нумеруются с единицы, а выбор и введённый текст остаются в Moodle.
+- Кнопка **?** рядом с тестом в курсах открывает подключение GigaChat и инструкцию по личному ключу.
+- Предпросмотр запроса свёрнут по умолчанию. В обновлённой панели есть полосы прокрутки в цветах темы и анимации с учётом настройки уменьшенного движения.
+- На компьютере панель закреплена в углу и меняет высоту. Помощник запоминает положение кнопки и высоту панели при переходе между вопросами.
 
 ## 1.3.0-beta.8 — 2026-12-10 (pre-release)
 
