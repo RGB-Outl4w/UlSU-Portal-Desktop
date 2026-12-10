@@ -109,6 +109,9 @@ app.whenReady().then(async () => {
         'ppt/slides/slide10.xml': '<s:p xmlns:s="' + slide + '"><s:t>Десять</s:t></s:p>',
         'ppt/slides/slide2.xml': '<a:p xmlns:a="' + slide + '"><a:t>Два</a:t></a:p>',
       });
+      const wordLayout = await office('docx', { 'word/document.xml': '<w:p xmlns:w="' + word + '"><w:r><w:t>SELECT</w:t><w:tab/><w:t>column</w:t><w:br/><w:t>FROM table</w:t></w:r></w:p>' });
+      const slideLayout = await office('pptx', { 'ppt/slides/slide1.xml': '<a:p xmlns:a="' + slide + '"><a:r><a:t>First line</a:t></a:r><a:br/><a:r><a:t>Second line</a:t></a:r></a:p>' });
+      const splitPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Tr) Tj /F1 11.8 Tf (uncate) Tj /F1 12 Tf ( table) Tj 0 -18 Td (SELECT 1) Tj ET'))}) });
       const validPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Study assistant) Tj ET'))}) });
       const scanned = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf(''))}) });
       const pdf = await import('./study-vendor/pdf.min.mjs');
@@ -134,7 +137,7 @@ app.whenReady().then(async () => {
         bookFallback,
         wrapped,
         resourceRequests,
-        docx, pptx, validPdf, scanned, older, bad,
+        docx, pptx, wordLayout, slideLayout, splitPdf, validPdf, scanned, older, bad,
         unsafe: ['https://outside.test/mod/page/view.php?id=1', '/mod/quiz/view.php?id=1',
           '/pluginfile.php/42/mod_quiz/a.pdf', 'https://u:p@portal.ulsu.ru/mod/page/view.php?id=1'].map((url) => StudySource.url(url)),
         path: StudySource.url('/mod/resource/view.php?id=2&sesskey=private#x'),
@@ -177,6 +180,9 @@ app.whenReady().then(async () => {
     ]);
     assert.equal(result.docx, 'Кириллица');
     assert.match(result.pptx, /Два[\s\S]*Десять/);
+    assert.equal(result.splitPdf, 'Truncate table\nSELECT 1');
+    assert.equal(result.wordLayout, 'SELECT\tcolumn\nFROM table');
+    assert.equal(result.slideLayout, 'Слайд 1\nFirst line\nSecond line');
     assert.equal(result.validPdf, 'Study assistant');
     assert.equal(result.scanned, '');
     assert.equal(result.bad, 'STUDY_INVALID');
@@ -242,9 +248,13 @@ app.whenReady().then(async () => {
       const beforeFocus = document.activeElement === opener;
       opener.click();
       const dlg = document.querySelector('#study');
-      const topic = dlg.querySelector('select');
-      topic.value = '1';
-      topic.dispatchEvent(new Event('change'));
+      if (!dlg.querySelector('button#study-template[aria-haspopup="menu"]')) throw new Error('Task templates must open the themed menu');
+      const topic = dlg.querySelector('#study-topic');
+      topic.click();
+      back();
+      const backClosesMenu = dlg.open && !dlg.querySelector(':popover-open');
+      topic.click();
+      dlg.querySelectorAll('#ctx button')[1].click();
       const picks = dlg.querySelectorAll('input:checked').length;
       const buttons = () => [...dlg.querySelectorAll('button')];
       buttons().find((button) => button.textContent === 'Extract text').click();
@@ -257,12 +267,13 @@ app.whenReady().then(async () => {
       const closeEvent = new Promise((resolve) => dlg.addEventListener('close', resolve, { once: true }));
       back();
       await Promise.race([closeEvent, new Promise((resolve) => setTimeout(resolve, 2000))]);
-      return { picks, preview, withinViewport, calls, closed: !dlg.open && !dlg.childElementCount,
+      return { picks, preview, withinViewport, calls, backClosesMenu, closed: !dlg.open && !dlg.childElementCount,
         open: dlg.open, retained: dlg.childElementCount, dialogs: [...document.querySelectorAll('dialog[open]')].map((el) => el.id),
         restored: document.activeElement === opener, beforeFocus, focused: document.activeElement?.outerHTML.slice(0, 120) };
     };
     const ui = await win.webContents.executeJavaScript('(' + verifyUi.toString() + ')()');
     assert.equal(ui.picks, 2);
+    assert.equal(ui.backClosesMenu, true);
     assert.match(ui.preview, /Explain the material[\s\S]*<material id="S1">[\s\S]*Реальные учебные данные/);
     assert.match(ui.preview, /<coverage>\s*Topic 1\.1 Notes — Access restricted\s*<\/coverage>/);
     assert.equal(ui.withinViewport, true);
@@ -288,26 +299,34 @@ app.whenReady().then(async () => {
       const style = getComputedStyle(dialog);
       const background = style.backgroundColor;
       const opacity = style.opacity;
-      const template = dialog.querySelector('select[aria-label="Task template"]');
+      const template = dialog.querySelector('#study-template');
       const custom = dialog.querySelector('textarea:not([readonly])');
       const initiallyHidden = custom.getBoundingClientRect().height === 0;
-      template.selectedIndex = template.options.length - 1;
-      template.dispatchEvent(new Event('change'));
+      template.focus();
+      template.click();
+      const menu = dialog.querySelector('#ctx:popover-open');
+      const menuBackground = getComputedStyle(menu).backgroundColor;
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      const keyboardSelection = document.activeElement.textContent;
+      [...menu.querySelectorAll('button')].find((button) => button.textContent === 'Custom instructions').click();
       const height = custom.getBoundingClientRect().height;
       const fits = dialog.getBoundingClientRect().width <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
       const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
       dialog.close();
       await closed;
-      return { viewport: innerWidth, gaps, background, opacity, initiallyHidden, height, fits };
+      return { viewport: innerWidth, gaps, background, menuBackground, keyboardSelection, opacity, initiallyHidden, height, fits };
     };
     const layouts = [];
-    for (const [width, height] of [[390, 650], [1244, 820]]) {
+    for (const [width, height, theme] of [[390, 650, 'dark'], [1244, 820, 'dark'], [1244, 820, 'light']]) {
+      nativeTheme.themeSource = theme;
       win.setContentSize(width, height);
       layouts.push(await win.webContents.executeJavaScript('(' + measureDialog.toString() + ')()'));
     }
-    assert.deepEqual(layouts.map(({ viewport }) => viewport), [390, 1244]);
+    assert.deepEqual(layouts.map(({ viewport }) => viewport), [390, 1244, 1244]);
     for (const layout of layouts) {
       assert.match(layout.background, /^rgb\(/, 'dialog surface should be opaque');
+      assert.equal(layout.menuBackground, layout.background, 'dropdown should use the current theme surface');
+      assert.equal(layout.keyboardSelection, 'Test my knowledge');
       assert.equal(layout.opacity, '1', 'opening the dialog should keep it opaque');
       assert.ok(layout.gaps.every((gap) => Math.round(gap) >= 6), JSON.stringify(layout));
       assert.equal(layout.initiallyHidden, true);

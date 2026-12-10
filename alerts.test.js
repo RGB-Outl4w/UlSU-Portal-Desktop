@@ -1,6 +1,14 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { courseGrades, changedGrades, deadlineReminders, DAY } = require('./alerts');
+const { courseGrades, changedGrades, deadlineReminders, notificationBody, DAY } = require('./alerts');
+
+test('desktop notifications omit repeated subjects and keep distinct bodies', () => {
+  const title = 'Вы отправили свой ответ на задание «Задание 5»';
+  assert.equal(notificationBody(title, title.replace('ответ на', 'ответ\u00a0\nна')), '');
+  assert.equal(notificationBody(title, '  '), '');
+  assert.equal(notificationBody(title, 'Ответ принят.\nПроверьте оценку.'), 'Ответ принят.\nПроверьте оценку.');
+  assert.equal(notificationBody(title, 'x'.repeat(240)).length, 200);
+});
 
 const overview = (rows) => '<table id="overview-grade"><tbody>' + rows + '</tbody></table>';
 const row = (id, grade) => '<tr><td><a href="https://portal.ulsu.ru/course/user.php?mode=grade&amp;id=' + id +

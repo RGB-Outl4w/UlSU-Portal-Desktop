@@ -1662,8 +1662,9 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const selection = h('p', { class: 'sub', role: 'status' });
   const feedback = h('p', { class: 'sub', role: 'status' });
   const preview = h('textarea', { readonly: '', rows: '8', 'aria-label': T('Предпросмотр промта') });
-  const template = h('select', { class: 'box-input', 'aria-label': T('Шаблон задания') },
-    Study.templates.map(([label], i) => h('option', { value: i }, T(label))));
+  const template = select(Study.templates.map(([label], i) => [i, T(label)]), 0, update);
+  template.id = 'study-template';
+  template.setAttribute('aria-labelledby', 'study-template-label study-template');
   const custom = h('textarea', { rows: '3', maxlength: '12000' });
   const customField = h('label', { class: 'study-field study-custom', hidden: '' }, T('Своё задание'), custom);
   const close = h('button', { class: 'icon-btn', autofocus: '', title: T('Закрыть (Esc)'),
@@ -1741,13 +1742,12 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     for (const row of rows) row.pick.checked = picks.has(row.item);
     update();
   };
-  const scope = groups.length ? h('select', { class: 'box-input', 'aria-label': T('Выбрать тему'),
-    onchange: (e) => {
-      const group = groups[Number(e.target.value) - 1];
-      currentTopic = group?.title || topic;
-      choose(group?.items || items);
-    },
-  }, h('option', { value: '0' }, T('Весь раздел')), groups.map((group, i) => h('option', { value: i + 1 }, group.title))) : null;
+  const scope = groups.length ? select([[0, T('Весь раздел')], ...groups.map((group, i) => [i + 1, group.title])], 0, (value) => {
+    const group = groups[value - 1];
+    currentTopic = group?.title || topic;
+    choose(group?.items || items);
+  }) : null;
+  if (scope) scope.id = 'study-topic';
   const all = button('Выбрать все материалы', () => choose(items));
   const none = button('Снять выбор', () => choose([]));
 
@@ -1774,7 +1774,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     copy.disabled = save.disabled = chat.disabled = !!run || !prompt || prompt.length > limit || active.length > results.length;
   }
 
-  template.onchange = custom.oninput = update;
+  custom.oninput = update;
   dlg.replaceChildren(
     h('div', { class: 'reader-bar' }, h('h2', { id: 'study-title' }, title), close),
     h('div', { class: 'study-body' },
@@ -1783,7 +1783,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       h('div', { class: 'study-actions' }, scope, all, none),
       selection, h('div', { class: 'study-list' }, rows.map((row) => row.el)),
       h('div', { class: 'study-actions' }, extract, cancel),
-      h('label', { class: 'study-field' }, T('Шаблон задания'), template), customField,
+      h('div', { class: 'study-field' }, h('span', { id: 'study-template-label' }, T('Шаблон задания')), template), customField,
       h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), info, feedback),
     h('div', { class: 'study-actions study-footer' }, copy, save, chat));
   const background = () => { if (mobile && document.hidden) run?.abort(); };
@@ -3866,8 +3866,8 @@ $('#content').addEventListener('click', (e) => {
 portal.onBack?.(() => {
   const dlg = [...document.querySelectorAll('dialog[open]')].pop();
   if (dlg?.id === 'welcome') return; // only "Принимаю" closes it
-  if (dlg) return dlg.close();
   const pop = document.querySelector(':popover-open');
+  if (dlg && !dlg.contains(pop)) return dlg.close();
   if (pop) return pop.hidePopover();
   if (document.body.classList.contains('sheet')) return document.body.classList.remove('sheet');
   const back = $('#content .split.detail .split-back');
