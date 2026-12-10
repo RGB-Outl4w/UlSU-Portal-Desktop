@@ -76,10 +76,8 @@ function suggestion(reply, page) {
 function reviewResult(reply, page) {
   const choice = reply?.choices?.[0];
   const content = choice?.message?.content;
-  const parsed = suggestion(reply, page);
-  const result = parsed.error
-    ? { message: typeof content === 'string' ? content.trim() : '' }
-    : parsed;
+  const parsed = page ? suggestion(reply, page) : null;
+  const result = parsed && !parsed.error ? parsed : { message: typeof content === 'string' ? content.trim() : '' };
   const tokens = reply?.usage?.total_tokens;
   if (Number.isSafeInteger(tokens) && tokens >= 0) result.tokens = tokens;
   if (choice?.finish_reason === 'length') result.incomplete = true;
@@ -97,7 +95,11 @@ function errorCode(error, signal) {
   return 'network';
 }
 
-function createGigaChat({ read, save, remove, request = send }) {
+function createGigaChat({ read, save, remove, request = send, writtenQuestion }) {
+  const written = writtenQuestion ? {
+    question: writtenQuestion,
+    prompt: `${writtenQuestion}\nAnswer in two short sentences and mention a trade-off.`,
+  } : null;
   let active;
   let token;
   async function authorize(key, signal) {
@@ -109,7 +111,7 @@ function createGigaChat({ read, save, remove, request = send }) {
     return { authorization: `Bearer ${info.access_token}`, expiresAt: expires < 1e12 ? expires * 1000 : expires };
   }
   return async (action, { key, lang, page } = {}) => {
-    if (action === 'quiz') return { pages: pagesFor(lang) };
+    if (action === 'quiz') return { pages: pagesFor(lang), ...(written ? { written } : {}) };
     if (action === 'cancel') {
       active?.abort();
       return {};
@@ -124,9 +126,10 @@ function createGigaChat({ read, save, remove, request = send }) {
       try { remove(); return { connected: false }; }
       catch { return { error: 'storage' }; }
     }
-    if (action !== 'connect' && action !== 'review') return { error: 'unsupported' };
+    const writtenReview = action === 'reviewWritten' && Boolean(written);
+    if (action !== 'connect' && action !== 'review' && !writtenReview) return { error: 'unsupported' };
     const connect = action === 'connect';
-    const fixture = Number.isInteger(page) ? pagesFor(lang)[page] : undefined;
+    const fixture = writtenReview ? written : Number.isInteger(page) ? pagesFor(lang)[page] : undefined;
     if (!connect && !fixture) return { error: 'invalid-page' };
     if (connect) {
       key = typeof key === 'string' ? key.trim() : '';
@@ -155,12 +158,13 @@ function createGigaChat({ read, save, remove, request = send }) {
         return { connected: true };
       }
       token = authorized;
-      const format = fixture.answer.length === 1 ? quiz.singleFormat : quiz.format;
-      const body = JSON.stringify({ model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1, response_format: format,
-        messages: [{ role: 'user', content: fixture.prompt }] });
+      const payload = { model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1,
+        messages: [{ role: 'user', content: fixture.prompt }] };
+      if (!writtenReview) payload.response_format = fixture.answer.length === 1 ? quiz.singleFormat : quiz.format;
+      const body = JSON.stringify(payload);
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();
-      return reviewResult(reply, fixture);
+      return reviewResult(reply, writtenReview ? null : fixture);
     } catch (error) {
       if (error.status === 401 || error.status === 403) token = undefined;
       const code = errorCode(error, signal);

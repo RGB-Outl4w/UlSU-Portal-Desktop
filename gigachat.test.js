@@ -139,3 +139,32 @@ test('a provider rejection reports only the HTTP status and makes one generation
   assert.deepEqual(await run('review', { lang: 'ru', page: 0 }), { error: 'rejected', status: 422 });
   assert.equal(generationRequests, 1);
 });
+
+test('only the sandbox can ask for a written example, and draft text never enters the request', async () => {
+  const normalApp = fixture();
+  assert.deepEqual(await normalApp.run('reviewWritten'), { error: 'unsupported' });
+  assert.equal(normalApp.calls.length, 0);
+
+  const calls = [];
+  const question = 'Explain when to add an index.';
+  const run = createGigaChat({
+    read: () => key,
+    writtenQuestion: question,
+    request: async (target, options) => {
+      calls.push({ target, body: options.body });
+      if (target === 'token') return { access_token: 'mock-token', expires_at: Date.now() + 1800000 };
+      return { choices: [{ message: { content: 'Add an index for frequent lookups. Indexes add storage and write costs.' } }],
+        usage: { total_tokens: 66 } };
+    },
+  });
+  const { written } = await run('quiz', { lang: 'en' });
+  assert.equal(written.question, question);
+  const reply = await run('reviewWritten', { draft: 'private draft', prompt: 'private question' });
+  assert.match(reply.message, /write costs/);
+  assert.equal(reply.tokens, 66);
+  const sent = JSON.parse(calls.at(-1).body);
+  assert.equal(sent.messages[0].content, written.prompt);
+  assert.equal(sent.max_tokens, 80);
+  assert.equal(sent.response_format, undefined);
+  assert.doesNotMatch(calls.at(-1).body, /private/);
+});

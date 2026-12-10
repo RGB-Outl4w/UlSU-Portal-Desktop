@@ -794,6 +794,7 @@ app.whenReady().then(() => {
     }
   };
   const gigaChat = createGigaChat({
+    writtenQuestion: QUIZ_FIXTURE ? 'Explain when to add an index.' : undefined,
     read: () => {
       if (!fs.existsSync(gigaKeyFile)) return undefined;
       checkGigaStorage();
@@ -814,7 +815,7 @@ app.whenReady().then(() => {
   ipcMain.handle('gigaChat', (event, action, args) => {
     const frame = event.senderFrame;
     if (event.sender !== mainWin?.webContents || !frame || frame.parent || frame.url !== gigaClientUrl) return { error: 'unsupported' };
-    if (QUIZ_FIXTURE && !['quiz', 'status', 'review', 'cancel'].includes(action)) return { error: 'unsupported' };
+    if (QUIZ_FIXTURE && !['quiz', 'status', 'review', 'reviewWritten', 'cancel'].includes(action)) return { error: 'unsupported' };
     return gigaChat(action, args ?? {});
   });
   // Only reads are cached; writes (mark read, send, toggle) always hit the network.

@@ -108,7 +108,7 @@ To also get GigaChat suggestions using your own personal quota:
 
 The app encrypts the key on this device. **Disconnect GigaChat** removes it from the app. You can rotate it in Sber Studio. If access is rejected, check the project scope and that you copied the Authorization Key. If you hit the provider's limit, check usage in Sber Studio or continue offline. Each suggestion uses one short request with up to 80 output tokens. If the reply does not match the answer choices, the app shows the reply as text. It shows total token usage when GigaChat reports it. Revisiting a question in the open quiz reuses its reply. Only the built-in practice questions and answer options can be submitted from this screen. The project has no shared API key or provider bill.
 
-For a browser-style attempt from source, quit the running desktop app and run `npm start -- --quiz-fixture`. Select **Attempt quiz now** and open the draggable **AI** button. **Scripted review** runs locally, and **Ask GigaChat** uses the personal key saved in the desktop app. The fixture sends only its built-in choice questions and leaves the written question for manual review. This test window is available in development builds.
+For a browser-style attempt from source, quit the running desktop app and run `npm start -- --quiz-fixture`. Select **Attempt quiz now** and open the draggable **AI** button. **Scripted review** runs locally, and **Ask about the choices** uses the personal GigaChat key saved in the desktop app. On page two, **Ask about the written question** makes a separate request for a short sample answer. Only the built-in prompts are sent. Your written draft stays on your device. This test window is available in development builds.
 
 ## How it works
 

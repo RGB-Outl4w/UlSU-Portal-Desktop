@@ -29,7 +29,7 @@
     .question-info { background: #fff; }
     .question-info p { margin: 0 0 7px; }
     .question-body { background: #e9f4f8; }
-    .question-info .tool-btn { white-space: normal; }
+    .question-info .tool-btn { height: auto; min-height: 34px; padding-block: 6px; white-space: normal; }
     #review > section { margin-block: 12px; padding: 10px; }
     .que h2, #review h2 { font-size: 16px; margin: 0 0 8px; }
     .answer label { display: flex; align-items: center; gap: 8px; min-height: 36px; }
@@ -44,7 +44,8 @@
     #assistant-panel h2 { margin: 0 0 6px; font-size: 17px; }
     #assistant-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     #assistant-panel .giga-result { margin-block: 10px; padding: 6px 9px; border-left: 3px solid #158263; background: #eef8f3; }
-    #giga-result:empty { display: none; }
+    #assistant-panel .giga-result:empty { display: none; }
+    #assistant-panel .sandbox-actions .btn { margin: 0; }
     #assistant-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--text); font: inherit; }
     @media (max-width: 670px) {
@@ -101,8 +102,8 @@
         <section class="que essay" id="fixture-question-written">
           <aside class="question-info"><p><strong>Question 3</strong></p><button class="tool-btn flag" type="button" aria-pressed="false">Flag question</button></aside>
           <div class="question-body">
-          <h2 class="qtext">Written response</h2>
-          <label>Explain when to add an index.<textarea rows="3"></textarea></label>
+          <h2 class="qtext">Explain when to add an index.</h2>
+          <label>Your written response<textarea rows="3"></textarea></label>
           </div>
         </section>
       </div>
@@ -131,10 +132,12 @@
     <p id="giga-state" class="sub"></p>
     <div class="sandbox-actions">
       <button id="review-page" type="button" class="tool-btn" hidden>Scripted review</button>
-      <button id="giga-review" type="button" class="btn" disabled>Ask GigaChat</button>
+      <button id="giga-review" type="button" class="btn" disabled>Ask about the choices</button>
+      <button id="giga-written" type="button" class="tool-btn" hidden>Ask about the written question</button>
       <button id="stop" type="button" class="tool-btn" hidden>Stop review</button>
     </div>
     <details id="giga-request" hidden><summary>What GigaChat will receive</summary><pre id="giga-prompt"></pre></details>
+    <details id="written-request" hidden><summary>What GigaChat will receive for the written question</summary><pre id="written-prompt"></pre></details>
     <p id="status" role="status" class="sub"></p>
     <div id="review" aria-label="Suggestions"></div>
     <details id="prompt-preview" hidden>
@@ -142,6 +145,7 @@
       <textarea id="prompt" rows="9" readonly aria-label="Study prompt"></textarea>
     </details>
     <div id="giga-result" class="practice-result giga-result" role="status"></div>
+    <div id="written-result" class="practice-result giga-result" role="status"></div>
     </aside>
   </main>
 </body>

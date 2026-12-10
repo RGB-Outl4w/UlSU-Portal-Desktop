@@ -10,6 +10,7 @@ const live = window.quizGigaChat;
 const nav = [...document.querySelectorAll('.quiz-navigation [data-question]')];
 const responses = new Map();
 let livePages = [];
+let liveWritten;
 let page = 0;
 let pending;
 let liveRequest;
@@ -44,6 +45,7 @@ function clearReview(message = '') {
     live.cancel().catch(() => {});
   }
   $('#giga-result').replaceChildren();
+  $('#written-result').replaceChildren();
 }
 
 function showPage(index) {
@@ -84,7 +86,7 @@ function renderReview(questions) {
       }
       section.append(list);
     } else {
-      section.append('Review manually.');
+      section.append('Review manually in scripted mode.');
     }
     $('#review').append(section);
   }
@@ -201,7 +203,8 @@ function matchedQuestion() {
 }
 
 function renderGiga(result, fixture) {
-  const box = $('#giga-result');
+  const written = !fixture.options;
+  const box = $(written ? '#written-result' : '#giga-result');
   box.replaceChildren();
   const add = (tag, text, className = '', parent = box) => {
     const node = document.createElement(tag);
@@ -210,17 +213,23 @@ function renderGiga(result, fixture) {
     parent.append(node);
     return node;
   };
-  add('strong', 'GigaChat review');
+  add('strong', written ? 'GigaChat sample answer · written question' : 'GigaChat review');
   if (result.choices?.length) {
     const list = add('ul', '');
     for (const index of result.choices) add('li', fixture.options[index], '', list);
   } else {
-    add(result.message ? 'pre' : 'p', result.message || 'GigaChat did not select a choice.');
+    const empty = written ? 'GigaChat returned no text.' : 'GigaChat did not select a choice.';
+    add(result.message && !written ? 'pre' : 'p', result.message || empty, written ? 'practice-explanation' : '');
   }
   if (result.explanation) add('p', result.explanation, 'practice-explanation');
   if (result.incomplete) add('p', 'GigaChat reached the output length limit.', 'sub');
+  if (result.filtered) add('p', 'GigaChat restricted the reply content.', 'sub');
   if (result.tokens != null) add('p', `Tokens reported by GigaChat: ${result.tokens}`, 'sub giga-usage');
-  if (page === 1) add('p', 'Written response · review manually.', 'sub');
+}
+
+function writtenOnPage() {
+  return Boolean(liveWritten && [...pages[page].querySelectorAll('.que.essay .qtext')]
+    .some((element) => element.textContent.trim() === liveWritten.question));
 }
 
 function updateGiga() {
@@ -229,18 +238,22 @@ function updateGiga() {
   $('#giga-request').hidden = index < 0;
   $('#giga-prompt').textContent = livePages[index]?.prompt || '';
   if (responses.has(index)) renderGiga(responses.get(index), livePages[index]);
+  const hasWritten = writtenOnPage();
+  $('#giga-written').hidden = $('#written-request').hidden = !hasWritten;
+  $('#giga-written').disabled = Boolean(liveRequest) || responses.has('written');
+  $('#written-prompt').textContent = hasWritten ? liveWritten.prompt : '';
+  if (hasWritten && responses.has('written')) renderGiga(responses.get('written'), liveWritten);
 }
 
-$('#giga-review').onclick = async () => {
-  const index = matchedQuestion();
-  if (index < 0 || liveRequest || responses.has(index)) return;
+async function askGiga(id, send) {
+  if (liveRequest || responses.has(id)) return;
   clearReview('Asking GigaChat about the visible synthetic question…');
   const request = {};
   liveRequest = request;
   $('#review-page').disabled = true;
   $('#stop').hidden = false;
   updateGiga();
-  const result = await live.review(index).catch(() => ({ error: 'network' }));
+  const result = await send().catch(() => ({ error: 'network' }));
   if (liveRequest !== request) return;
   liveRequest = undefined;
   $('#review-page').disabled = false;
@@ -248,15 +261,24 @@ $('#giga-review').onclick = async () => {
   $('#status').textContent = result.error
     ? `GigaChat could not review this question (${result.error}${result.status ? `, HTTP ${result.status}` : ''}).`
     : '';
-  if (!result.error) responses.set(index, result);
+  if (!result.error) responses.set(id, result);
   updateGiga();
+}
+
+$('#giga-review').onclick = () => {
+  const index = matchedQuestion();
+  if (index >= 0) return askGiga(index, () => live.review(index));
+};
+$('#giga-written').onclick = () => {
+  if (writtenOnPage()) return askGiga('written', live.reviewWritten);
 };
 
 if (live) {
   Promise.all([live.status(), live.quiz()]).then(([status, quiz]) => {
     livePages = status.connected ? quiz.pages || [] : [];
+    liveWritten = status.connected ? quiz.written : null;
     $('#giga-state').textContent = status.connected
-      ? 'Personal GigaChat is connected. Only the previewed question and options are sent.'
+      ? 'Personal GigaChat is connected. Only the previewed prompt for your selected action is sent.'
       : 'Connect a personal key in the app’s Practice quiz to try GigaChat here.';
     updateGiga();
   }).catch(() => { $('#giga-state').textContent = 'GigaChat connection could not be read.'; });
