@@ -1,6 +1,6 @@
 # Changelog / История изменений
 
-## Unreleased / Не выпущено
+## 1.3.0-beta.7 — 2026-12-10 (pre-release)
 
 - Dropdown menus follow their buttons while scrolling and close when tapped again. Study Assistant extraction joins words where the source marks a discretionary line break.
 - Выпадающие меню следуют за кнопками при прокрутке и закрываются при повторном нажатии. ИИ-помощник соединяет части слова, если в источнике есть мягкий перенос.
