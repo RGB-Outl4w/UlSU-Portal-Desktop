@@ -1,9 +1,22 @@
 # Changelog / История изменений
 
-## Unreleased / Ещё не выпущено
+## 1.3.0-rc.1 — 2026-12-11 (release candidate)
 
-- The practice quiz animates on open and close, and About has a Back button that returns to the previous tab.
-- Тренировочный тест плавно открывается и закрывается. В разделе «О приложении» появилась кнопка возврата на предыдущую вкладку.
+**English**
+- **Stay on top of classes and deadlines.** Add the Android timetable widget for the next class, even offline. Enable deadline reminders and course grade alerts in Settings.
+- **Study from course materials.** The AI Study Assistant extracts text on your device from Moodle pages and books, PDF, DOCX, and PPTX. Choose materials, preview a prompt, then copy it or export it as TXT.
+- **Practice and quiz suggestions.** Check built-in questions offline. With a personal GigaChat key, preview and request help with one supported Moodle question at a time. Moodle handles answer selection and submission.
+- **Reader and navigation.** Improved file loading, quiz panels, and motion. The desktop quiz panel resizes vertically. About returns you to the tab you came from.
+- **Android and notifications.** Improved file picking and personal-file uploads on Android, and removed repeated titles in desktop and mobile notifications.
+- **Mac requirements.** Builds use Electron 45 and require macOS 13 or later. [Electron compatibility notes](https://www.electronjs.org/blog/electron-44-0#removed-macos-12-support)
+
+**Русский**
+- **Расписание, дедлайны и оценки.** Виджет Android показывает следующую пару даже без сети. В настройках можно включить напоминания о дедлайнах и уведомления об итоговых оценках по курсам.
+- **Помощь с учебными материалами.** ИИ-помощник извлекает текст на устройстве со страниц и из книг Moodle, PDF, DOCX и PPTX. Выберите материалы, проверьте промт, скопируйте его или сохраните в TXT.
+- **Тренировка и подсказки к тестам.** Проверяйте встроенные вопросы офлайн. С личным ключом GigaChat можно проверить запрос и получить подсказку к одному поддерживаемому вопросу Moodle. Выбор и отправка ответов остаются в Moodle.
+- **Просмотр и навигация.** Улучшены загрузка файлов, панели тестов и анимации. На компьютере высоту панели помощника можно менять. Кнопка в разделе «О приложении» возвращает на предыдущую вкладку.
+- **Android и уведомления.** Улучшены выбор и загрузка личных файлов на Android, убраны повторяющиеся заголовки уведомлений на компьютере и телефоне.
+- **Требования для Mac.** Сборки на Electron 45 требуют macOS 13 или новее. [Примечания Electron о совместимости](https://www.electronjs.org/blog/electron-44-0#removed-macos-12-support)
 
 ## 1.3.0-beta.9 — 2026-12-11 (pre-release)
 

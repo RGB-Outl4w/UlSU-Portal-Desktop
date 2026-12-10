@@ -1,12 +1,12 @@
 # Privacy Policy
 
-**ULSU Portal Desktop** · Effective 16 November 2026 · [Русская версия](PRIVACY.ru.md)
+**ULSU Portal Desktop** · Applies to 1.3.0 test builds · [Русская версия](PRIVACY.ru.md)
 
-The short version: **everything stays on your device and on the portal itself.** The app talks to portal.ulsu.ru, to sites you choose to open, and reads the developer's public notice board and GitHub's latest release number (you can turn both off). The developer receives nothing from you unless you send a problem report yourself, or switch on automatic error reports.
+The app keeps its portal cache on your device. It connects to portal.ulsu.ru, to sites you choose to open, and to GitHub and the developer's public notice board for optional updates and announcements. If you connect a personal GigaChat key and ask for quiz help, the app sends the previewed prompt directly to Sber. The developer receives the problem reports you choose to send and the automatic error reports you choose to enable.
 
 ## Who is responsible
 
-ULSU Portal Desktop is an open-source app made by an individual student (see [NOTICE.md](NOTICE.md)). The developer keeps only a read-only notice board for the app and a box for problem reports (see below). Reports are built to carry no personal data, and the developer collects nothing else. Your data is processed on your own device, under your control, and by the ULSU portal under the university's own rules.
+ULSU Portal Desktop is an open-source app made by an individual student (see [NOTICE.md](NOTICE.md)). The developer maintains a public notice board and receives optional reports as described below. The university processes portal data under its own rules. Sber processes quiz assistance requests you choose to send under its own terms.
 
 ## What the app handles
 
@@ -21,7 +21,7 @@ ULSU Portal Desktop is an open-source app made by an individual student (see [NO
 | Courses filter and sort | You | The portal's own settings for your account (the same ones its Course overview uses) | So the app and the website show the same choice on every device |
 | Archived chats, pinned chats and their order, chats you marked unread | You | Your computer, plus a small file `ulportal-sync/sync.json` in your personal files on the portal | So these choices are the same on all your devices. Deleting that folder on the portal stops sharing them; each device keeps its own copy |
 | Files you upload or download | You / the portal | Your chosen folder; uploads go to your personal files on the portal | Only when you ask |
-| Android widget timetable (1.3.0 beta) | The timetable loaded by the app | A local copy of class names, times and rooms in Android’s no-backup app storage, cleared on logout or Clear cache | To show the next class on your home screen if you add the widget |
+| Android widget timetable | The timetable loaded by the app | A local copy of class names, times and rooms in Android’s no-backup app storage, cleared on logout or Clear cache | To show the next class on your home screen if you add the widget |
 
 The app data folder is `%APPDATA%\ulportal` on Windows and `~/Library/Application Support/ulportal` on macOS. On Android everything stays in the app's private storage, which other apps can't read; uninstalling the app deletes it. The Android background check (about every 15 minutes) talks only to portal.ulsu.ru, and its notifications are created on the phone itself.
 
@@ -34,16 +34,16 @@ The app data folder is `%APPDATA%\ulportal` on Windows and `~/Library/Applicatio
 - **Developer announcements (Supabase).** At start, every hour, and when you come back to the app (at most every 15 minutes) the app reads the list of current notices (for example "the portal changed, please update") from the developer's Supabase project (supabase.co, EU region). This is a plain read. It sends no personal data, no portal data and no identifier. The app filters the list by version and platform on your device. Like any web request it reveals your IP address to Supabase, whose own policy applies. **Settings → Developer announcements → Don't check** turns it off.
 - **Problem reports (Supabase), only when you send one.** **About → Report a problem** sends the text you write to the developer's Supabase project. With **Attach technical details** ticked (you see exactly what is sent before sending) it adds the app version, platform, operating system version and the app's recent error messages, with file paths cut down to file names so they don't show your user name. No account, name, portal data or identifier is attached. Please don't type personal data into the report. Reports can't be read back by the app or anyone else, can't be answered, and are deleted automatically after 90 days at the latest.
 - **Automatic error reports, off unless you switch them on.** **Settings → Error reports → Send** makes the app send its own error messages the same way (version, platform, operating system, message, file names only), at most 5 a day.
-- **GigaChat, when you request it.** The quiz assistant can send the previewed question and choices to GigaChat with your personal API connection. See [Quiz assistant and optional GigaChat connection](#quiz-assistant-and-optional-gigachat-connection-130-beta).
+- **GigaChat, when you request it.** The quiz assistant can send the previewed question and any choices to GigaChat with your personal API connection. See [Quiz assistant and optional GigaChat connection](#quiz-assistant-and-optional-gigachat-connection).
 - **Nothing else.** No analytics, tracking, telemetry or advertising.
 
-## AI Study Assistant (1.3.0 beta)
+## AI Study Assistant
 
 The assistant fetches selected course materials with your existing portal session and extracts their text on your device. It keeps extracted text and prompts in memory while the dialog is open. Copy writes to the system clipboard, and TXT export writes a file you choose to save. **Copy and open ChatGPT** writes to the clipboard and opens the site in your browser. You decide whether to paste or send the prompt. The app sends no extracted material or prompt to ChatGPT, Supabase, or another service.
 
-## Quiz assistant and optional GigaChat connection (1.3.0 beta)
+## Quiz assistant and optional GigaChat connection
 
-Offline practice uses built-in questions and checks on your device. If you choose to connect GigaChat, the app encrypts your personal authorization key using your device's credential protection and exchanges it directly with Sber for a short-lived access token. **Test key and connect** checks access by requesting the model list. **Ask GigaChat** sends exactly the displayed prompt directly to Sber. It contains one built-in or visible Moodle question, its answer choices, and response instructions. Your selections, attempt identifiers, session credentials, account details, and course files remain outside that request. The app keeps the portal prompt and reply in memory for the current page. Disconnecting deletes the local key. Usage on the personal GigaChat account is subject to [Sber's agreement](https://developers.sber.ru/docs/ru/policies/gigachat-agreement/individuals).
+Offline practice uses built-in questions and checks on your device. If you choose to connect GigaChat, the app encrypts your personal authorization key using your device's credential protection and exchanges it directly with Sber for a short-lived access token. **Test key and connect** checks access by requesting the model list. **Ask GigaChat** sends the previewed prompt directly to Sber. It contains one built-in or visible Moodle question, any answer choices or matching rows, and response instructions. Moodle handles your selections and typed answers. The GigaChat request excludes those answers, attempt identifiers, portal session credentials, account details, and course files. The app holds the portal prompt and reply in memory for the current page. Disconnecting deletes the local key. Usage on the personal GigaChat account is subject to [Sber's agreement](https://developers.sber.ru/docs/ru/policies/gigachat-agreement/individuals).
 
 ## Notifications
 

@@ -3230,10 +3230,12 @@ portal.onSession((state) => {
 // is written there. Settings → «Не проверять» turns it off. Offline or a paused project: silently skipped.
 const NEWS_URL = 'https://imuxokzoaqwywweegxzw.supabase.co/rest/v1/announcements?select=*&order=id.desc';
 const NEWS_KEY = 'sb_publishable_HJDdb-LL-SdITMfL4cDLhQ_9zD3zJL5'; // publishable key: made to ship in apps
-// Same numbers as the Android versionCode: 1.2.8 → 1020899, 1.3.0-beta.2 → 1030002 (betas sort below the release).
+// Same numbering as Android: beta.9 → 1030009, rc.1 → 1030051, 1.3.0 → 1030099.
 const vcode = (v) => {
-  const m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-\D*(\d+))?/);
-  return m ? m[1] * 1e6 + m[2] * 1e4 + m[3] * 100 + (m[4] ? +m[4] : 99) : 0;
+  const m = String(v).match(/^(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.(\d+))?$/);
+  if (!m) return 0;
+  const offset = m[4] === 'rc' ? 50 : 0;
+  return m[1] * 1e6 + m[2] * 1e4 + m[3] * 100 + (m[4] ? offset + Number(m[5]) : 99);
 };
 const newsSeen = () => (pref('newsSeen') || '').split(',').filter(Boolean);
 let newsShown = null;

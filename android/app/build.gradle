@@ -1,11 +1,19 @@
 apply plugin: 'com.android.application'
 
-// Version comes from package.json, like the desktop builds. versionCode must grow with every release and a
-// pre-release must sort below its release: 1.2.0-beta.3 -> 1020003, 1.2.0 -> 1020099.
+// Version comes from package.json. Preserve shipped beta codes, use 51–98 for rc.1–rc.48, and 99 for stable.
 def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
-def versionParts = (appVersion =~ /^(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?/)[0]
+def versionParts = (appVersion =~ /^(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.(\d+))?$/)[0]
+def releaseOrder = 99
+if (versionParts[4]) {
+    def candidate = versionParts[4] == 'rc'
+    def sequence = versionParts[5].toInteger()
+    if (sequence < 1 || sequence > (candidate ? 48 : 50)) {
+        throw new GradleException("Prerelease sequence is outside the Android versionCode range: $appVersion")
+    }
+    releaseOrder = (candidate ? 50 : 0) + sequence
+}
 def appVersionCode = versionParts[1].toInteger() * 1000000 + versionParts[2].toInteger() * 10000 +
-    versionParts[3].toInteger() * 100 + (versionParts[4] ? versionParts[4].toInteger() : 99)
+    versionParts[3].toInteger() * 100 + releaseOrder
 
 // Release signing from environment variables (CI secrets, or set by hand for a local release build).
 // Without them the release APK is left unsigned.
