@@ -1644,7 +1644,7 @@ function activityRow(a) {
 }
 
 function quizHelpButton() {
-  const hint = T('Помощник по тестам');
+  const hint = T('Настройка GigaChat');
   return h('button', { type: 'button', class: 'icon-btn study-item-btn', title: hint, 'aria-label': hint,
     onclick: (event) => window.openQuizAssistantSetup(event.currentTarget),
   }, h('span', { 'aria-hidden': 'true' }, '?'));

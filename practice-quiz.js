@@ -19,20 +19,19 @@
   const call = (action, data) => portal.gigaChat(action, data).catch(() => ({ error: 'network' }));
 
   practice.addEventListener('click', () => open());
-  window.openQuizAssistantSetup = (trigger) => open(trigger);
+  $('#gigachat-open').addEventListener('click', () => open({ setupOnly: true }));
+  window.openQuizAssistantSetup = (trigger) => open({ setupOnly: true, trigger });
 
-  async function open(courseTrigger) {
+  async function open({ setupOnly = false, trigger = $('[popovertarget="settings"]') } = {}) {
     if (dialog.open) return;
-    const setupOnly = Boolean(courseTrigger);
     const settings = $('#settings');
     if (settings.matches(':popover-open')) settings.hidePopover();
-    const trigger = courseTrigger || $('[popovertarget="settings"]');
     const button = (label, run, className = 'tool-btn') => h('button', { type: 'button', class: className, onclick: run }, T(label));
     const node = (label, attrs = {}) => h('p', attrs, T(label));
     const close = h('button', { class: 'icon-btn', autofocus: '', type: 'button',
       'aria-label': T('Закрыть (Esc)'), onclick: () => dialog.close() }, '✕');
     const title = h('div', { class: 'reader-bar' }, h('h2', { id: 'practice-title' },
-      T(setupOnly ? 'Помощник по тестам' : 'Тренировочный тест')), close);
+      T(setupOnly ? 'Настройка GigaChat' : 'Тренировочный тест')), close);
     const body = h('div', { class: 'study-body' }, node('Загрузка…', { role: 'status' }));
     dialog.replaceChildren(title, body);
     dialog.showModal();
