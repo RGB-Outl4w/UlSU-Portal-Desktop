@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 1.3.2 — 2026-12-14
+
+**English**
+- If GigaChat cuts off an explanation, the quiz assistant can still show a complete selection after validating it against the available options. Recovery uses no extra request.
+- Choice and matching questions now allow up to 160 output tokens. Short written answers keep the 80-token limit.
+
+**Русский**
+- Если пояснение GigaChat оборвалось, помощник по тестам проверит полностью полученный ответ по списку вариантов и покажет его без повторного запроса.
+- Для вопросов с выбором вариантов и на сопоставление лимит ответа увеличен до 160 токенов. Для кратких письменных ответов он составляет 80 токенов.
+
 ## 1.3.1 — 2026-12-14
 
 **English**
