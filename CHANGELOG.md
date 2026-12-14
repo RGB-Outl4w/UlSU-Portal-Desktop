@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 1.3.1 — 2026-12-14
+
+**English**
+- Open **Settings → GigaChat setup** to find the connection guide and personal API key field. The **?** button beside a quiz opens the same guide.
+- Fixed a blank area above the Android keyboard that covered the portal sign-in form and MAX code fields.
+
+**Русский**
+- В разделе **Настройки → Настройка GigaChat** теперь доступны инструкция по подключению и поле для личного ключа API. Кнопка **?** рядом с тестом открывает ту же инструкцию.
+- Убрана пустая область над клавиатурой Android, которая перекрывала форму входа в портал и поля для кода из MAX.
+
 ## 1.3.0 — 2026-12-11
 
 **English**
