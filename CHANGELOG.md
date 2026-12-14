@@ -1,6 +1,6 @@
 # Changelog / История изменений
 
-## 1.3.1 — Unreleased / В разработке
+## 1.3.1 — 2026-12-14
 
 **English**
 - Open **Settings → GigaChat setup** to find the connection guide and personal API key field. The **?** button beside a quiz opens the same guide.
