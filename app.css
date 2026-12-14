@@ -315,6 +315,8 @@ input[type=search]:focus { width: 260px; }
 }
 #settings h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 4px 0 8px; }
 #settings h3 + * { margin-bottom: 14px; }
+.settings-gigachat .tool-btn { width: 100%; }
+.settings-gigachat .sub { margin: 6px 0 10px; }
 #settings .seg { display: flex; }
 #settings .seg button { flex: 1; padding: 0 8px; }
 #accents { display: flex; gap: 10px; }

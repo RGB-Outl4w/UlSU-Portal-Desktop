@@ -10,7 +10,8 @@ app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'ulportal-giga-ui-
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, width: 410, height: 800, webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   win.webContents.session.webRequest.onBeforeRequest({ urls: ['https://*/*', 'http://*/*'] }, (_request, callback) => callback({ cancel: true }));
-  ipcMain.on('prefs-load', (event) => { event.returnValue = JSON.stringify({ lang: 'en', 'notice-v1': '1' }); });
+  let lang = 'en';
+  ipcMain.on('prefs-load', (event) => { event.returnValue = JSON.stringify({ lang, 'notice-v1': '1' }); });
   ipcMain.handle('lang', () => {});
   ipcMain.handle('theme', () => {});
   ipcMain.handle('about', () => ({ version: 'test' }));
@@ -36,11 +37,51 @@ app.whenReady().then(async () => {
       return { choices: [{ message: { content: '{"choice":1,"explanation":"<img src=x onerror=alert(1)>"}' } }] };
     },
   });
-  ipcMain.handle('gigaChat', (_event, action, args) => execute(action, args));
+  const actions = [];
+  ipcMain.handle('gigaChat', (_event, action, args) => {
+    actions.push(action);
+    return execute(action, args);
+  });
+
+  async function checkSettingsShortcut(label, hint) {
+    const start = actions.length;
+    const state = await win.webContents.executeJavaScript(`(async () => {
+      const settings = document.querySelector('#settings');
+      const settingsButton = document.querySelector('[popovertarget="settings"]');
+      const dialog = document.querySelector('#practice');
+      settingsButton.click();
+      const entry = document.querySelector('#gigachat-open');
+      if (!entry) return { found: false };
+      await Promise.allSettled(settings.getAnimations().map((animation) => animation.finished));
+      const box = entry.getBoundingClientRect();
+      const panel = settings.getBoundingClientRect();
+      const beforeScrolling = box.top >= panel.top && box.bottom <= panel.bottom && !settings.scrollTop;
+      const name = entry.textContent.trim();
+      const description = document.getElementById(entry.getAttribute('aria-describedby'))?.textContent.trim();
+      entry.click();
+      const dialogOpen = dialog.open;
+      const settingsClosed = !settings.matches(':popover-open');
+      const title = dialog.querySelector('h2')?.textContent;
+      const guide = dialog.querySelector('.giga-setup')?.open;
+      const masked = dialog.querySelector('input[type="password"]')?.type === 'password';
+      const showsPractice = Boolean(dialog.querySelector('.practice-question'));
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      const focusRestored = document.activeElement === settingsButton;
+      return { found: true, beforeScrolling, name, description, dialogOpen, settingsClosed, title, guide, masked, showsPractice, focusRestored };
+    })()`);
+    assert.deepEqual(state, { found: true, beforeScrolling: true, name: label, description: hint, dialogOpen: true,
+      settingsClosed: true, title: label, guide: true, masked: true, showsPractice: false, focusRestored: true });
+    assert.deepEqual(actions.slice(start), ['status']);
+  }
 
   try {
     nativeTheme.themeSource = 'dark';
     await win.loadFile(path.join(__dirname, 'index.html'));
+    win.setSize(410, 550);
+    await checkSettingsShortcut('GigaChat setup', 'Optional quiz suggestions. Requires a personal API key.');
+    win.setSize(410, 800);
     const smoke = async () => {
       const $ = (selector) => document.querySelector(selector);
       const button = (label) => [...document.querySelectorAll('#practice button')].find((item) => item.textContent === label);
@@ -138,7 +179,7 @@ app.whenReady().then(async () => {
         keptQuestionDuringClose,
       };
     })()`);
-    assert.deepEqual(setup, { open: true, guide: true, masked: true, practiceQuiz: false, title: 'Quiz assistant',
+    assert.deepEqual(setup, { open: true, guide: true, masked: true, practiceQuiz: false, title: 'GigaChat setup',
       closing: true, activeStyle: 'none', keptQuestionDuringClose: true });
     assert.deepEqual(calls.map(({ target }) => target), ['token', 'models', 'chat', 'chat', 'chat']);
     const navigation = await win.webContents.executeJavaScript(`(() => {
@@ -159,7 +200,11 @@ app.whenReady().then(async () => {
       await win.webContents.executeJavaScript("document.querySelector('#practice .study-body').scrollTop = 0");
       fs.writeFileSync(process.env.ULPORTAL_PRACTICE_SCREENSHOT, (await win.webContents.capturePage()).toPNG());
     }
-    console.log('Practice quiz UI passed');
+    lang = 'ru';
+    await win.loadFile(path.join(__dirname, 'index.html'));
+    win.setSize(410, 550);
+    await checkSettingsShortcut('Настройка GigaChat', 'Необязательные подсказки к тестам. Нужен личный ключ API.');
+    console.log('GigaChat setup (EN/RU) and practice quiz UI passed');
     app.exit(0);
   } catch (error) {
     console.error(error);

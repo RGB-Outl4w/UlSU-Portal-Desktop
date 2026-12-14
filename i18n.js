@@ -3,7 +3,8 @@
 // Portal content (course names, teachers, messages) is not translated.
 const EN = {
   'Тренировочный тест': 'Practice quiz',
-  'Помощник по тестам': 'Quiz assistant',
+  'Настройка GigaChat': 'GigaChat setup',
+  'Необязательные подсказки к тестам. Нужен личный ключ API.': 'Optional quiz suggestions. Requires a personal API key.',
   'Подключите личный ключ GigaChat, чтобы получать подсказки к тестам. Начните попытку в Moodle и откройте кнопку AI.': 'Connect your personal GigaChat key for quiz suggestions. Start an attempt in Moodle and open the AI button.',
   'Закрыть (Esc)': 'Close (Esc)',
   'Учебные вопросы вымышлены. Проверка ответов работает офлайн.': 'The questions are synthetic. You can check your answers offline.',
