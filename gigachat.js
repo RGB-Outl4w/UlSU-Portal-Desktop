@@ -63,7 +63,16 @@ function suggestion(reply, page) {
   if (typeof content !== 'string' || content.length > 2000) return { error: 'response' };
   try {
     const json = content.trim().match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? content;
-    const data = JSON.parse(json);
+    let data;
+    try {
+      data = JSON.parse(json);
+    } catch (error) {
+      // Only salvage a finished first field when the provider cut off the explanation.
+      if (reply.choices[0].finish_reason !== 'length') throw error;
+      const prefix = json.trimStart().match(quiz.completeChoicePrefix);
+      if (!prefix) throw error;
+      data = JSON.parse(prefix[1] + '}');
+    }
     const { choice, choices: raw, explanation } = data;
     const single = singleChoice(page);
     const matching = page.kind === 'match';
@@ -173,9 +182,10 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion, e
         return { connected: true };
       }
       token = authorized;
-      const payload = { model: quiz.model, max_tokens: quiz.maxOutputTokens, temperature: 0.1,
+      const structured = !writtenReview && fixture.kind !== 'short';
+      const payload = { model: quiz.model, max_tokens: structured ? quiz.maxStructuredTokens : quiz.maxOutputTokens, temperature: 0.1,
         messages: [{ role: 'user', content: fixture.prompt }] };
-      if (!writtenReview && fixture.kind !== 'short') payload.response_format = singleChoice(fixture) ? quiz.singleFormat : quiz.format;
+      if (structured) payload.response_format = singleChoice(fixture) ? quiz.singleFormat : quiz.format;
       const body = JSON.stringify(payload);
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();

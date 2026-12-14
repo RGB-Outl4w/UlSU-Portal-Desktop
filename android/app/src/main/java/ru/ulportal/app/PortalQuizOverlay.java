@@ -384,7 +384,7 @@ final class PortalQuizOverlay {
                 if (rows != null) choice = rows.optString(i) + " → " + (choice.isEmpty() ? label("noChoice") : choice);
                 if (!choice.isEmpty()) line(body, "• " + choice, Typeface.NORMAL);
             }
-        } else {
+        } else if (!reply.optBoolean("incomplete")) {
             line(body, label("noChoice"), Typeface.NORMAL);
             if (!reply.optString("message").isEmpty()) line(body, reply.optString("message"), Typeface.NORMAL);
         }
