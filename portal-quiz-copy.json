@@ -25,7 +25,7 @@
     "changed": "The question changed. Reopen the assistant to review it.",
     "result": "GigaChat review",
     "noChoice": "No choice was returned.",
-    "incomplete": "GigaChat reached the output length limit.",
+    "incomplete": "GigaChat reached the reply limit. The answer or explanation may be incomplete.",
     "filtered": "GigaChat restricted the reply content.",
     "tokens": "Tokens reported by GigaChat"
   },
@@ -55,7 +55,7 @@
     "changed": "Вопрос изменился. Откройте помощник снова.",
     "result": "Предложение GigaChat",
     "noChoice": "GigaChat не выбрал вариант.",
-    "incomplete": "GigaChat достиг лимита длины ответа.",
+    "incomplete": "GigaChat достиг лимита длины ответа. Ответ или пояснение могут быть неполными.",
     "filtered": "GigaChat ограничил содержимое ответа.",
     "tokens": "Токенов по данным GigaChat"
   }

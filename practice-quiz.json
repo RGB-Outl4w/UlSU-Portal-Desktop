@@ -1,6 +1,8 @@
 {
   "model": "GigaChat-2",
   "maxOutputTokens": 80,
+  "maxStructuredTokens": 160,
+  "completeChoicePrefix": "^(\\{\\s*(?:\"choice\"\\s*:\\s*(?:-1|0|[1-9][0-9]?)|\"choices\"\\s*:\\s*\\[\\s*(?:0|[1-9][0-9]?)(?:\\s*,\\s*(?:0|[1-9][0-9]?)){0,11}\\s*\\]))\\s*,\\s*\"explanation\"\\s*:\\s*\"",
   "singleFormat": {
     "type": "json_schema",
     "schema": {

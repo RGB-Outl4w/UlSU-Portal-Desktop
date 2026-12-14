@@ -44,8 +44,34 @@ test('portal generation requires the native service opt-in and uses the exact pr
     choices: [1], explanation: 'The correct answer is Primary key.', tokens: 80,
   });
   assert.equal(payload.messages[0].content, prepare(question, 'en').prompt);
-  assert.equal(payload.max_tokens, 80);
+  assert.equal(payload.max_tokens, 160);
   assert.equal(payload.response_format.schema.properties.choice.type, 'integer');
+});
+
+test('a length cutoff preserves only complete, validated choices without a retry', async () => {
+  const multiple = { ...question, single: false };
+  const match = { ...question, single: undefined, kind: 'match', rows: ['alpha', 'beta'] };
+  for (const [snapshot, content, expected] of [
+    [question, '{"choice":2,"explanation":"Первичный ключ', [1]],
+    [multiple, '{"choices": [1, 2], "explanation": "Both', [0, 1]],
+    [match, '{"choices":[2,1],"explanation":"First', [1, 0]],
+    [match, '{"choices":[2],"explanation":"Missing row', null],
+    [multiple, '{"choices":[1,2', null],
+    [question, '{"choice":1', null],
+    [question, '{"choice":9,"explanation":"Invalid', null],
+    [question, '{"other":{"choice":1,"explanation":"Nested', null],
+  ]) {
+    let calls = 0;
+    const service = createGigaChat({ portalQuiz: true, read: () => 'mock', request: async (target) => {
+      if (target === 'token') return { access_token: 'mock-access', expires_at: Date.now() + 1800000 };
+      calls++;
+      return { choices: [{ message: { content }, finish_reason: 'length' }], usage: { total_tokens: 236 } };
+    } });
+    const reply = await service('reviewPortal', { snapshot, lang: 'ru' });
+    assert.deepEqual(reply, { ...(expected ? { choices: expected, explanation: '' } : { message: '' }),
+      incomplete: true, tokens: 236 });
+    assert.equal(calls, 1);
+  }
 });
 
 test('ordered matching preserves repeated choices and flags uncertainty by row', async () => {

@@ -47,7 +47,7 @@ test('only built-in quiz questions reach the model, with the exact request previ
   assert.match(pages[0].prompt, /choice — один номер/);
   assert.doesNotMatch(pages[0].prompt, /choices/);
   assert.equal(sent.response_format.schema.properties.choice.type, 'integer');
-  assert.equal(sent.max_tokens, 80);
+  assert.equal(sent.max_tokens, 160);
   assert.doesNotMatch(calls.at(-1).body, /private material|mock-secret/);
   assert.deepEqual(result, { choices: [1], explanation: 'Однозначно определяет строку.' });
 });
@@ -97,6 +97,18 @@ test('multi-choice remains strict about count and valid option numbers', async (
     const { run } = fixture(content);
     await run('connect', { key });
     assert.deepEqual(await run('review', { lang: 'ru', page }), expected);
+  }
+});
+
+test('only length cutoffs can recover a practice choice from unfinished JSON', async () => {
+  const content = '{"choice":0,"explanation":"Partial';
+  for (const reason of ['stop', 'length']) {
+    const { run } = fixture(content, reason, 90);
+    await run('connect', { key });
+    const reply = await run('review', { lang: 'en', page: 0 });
+    assert.deepEqual(reply, reason === 'length'
+      ? { choices: [0], explanation: '', incomplete: true, tokens: 90 }
+      : { message: content, tokens: 90 });
   }
 });
 

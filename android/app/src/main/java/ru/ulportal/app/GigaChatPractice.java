@@ -169,15 +169,16 @@ public class GigaChatPractice extends Plugin {
         JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
         JSONObject quiz = new JSONObject(asset("practice-quiz.json"));
         boolean shortAnswer = "short".equals(page.optString("kind"));
-        JSONObject payload = new JSONObject().put("model", quiz.getString("model")).put("max_tokens", quiz.getInt("maxOutputTokens"))
+        JSONObject payload = new JSONObject().put("model", quiz.getString("model"))
+            .put("max_tokens", quiz.getInt(shortAnswer ? "maxOutputTokens" : "maxStructuredTokens"))
             .put("temperature", 0.1)
             .put("messages", new JSONArray().put(message));
         if (!shortAnswer) payload.put("response_format", quiz.getJSONObject(singleChoice(page) ? "singleFormat" : "format"));
         JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
-        return reviewResult(reply, page);
+        return reviewResult(reply, page, quiz.getString("completeChoicePrefix"));
     }
 
-    private JSObject reviewResult(JSONObject reply, JSONObject page) {
+    private JSObject reviewResult(JSONObject reply, JSONObject page, String completeChoicePrefix) {
         JSONArray replies = reply.optJSONArray("choices");
         JSONObject choice = replies == null ? null : replies.optJSONObject(0);
         JSONObject message = choice == null ? null : choice.optJSONObject("message");
@@ -186,7 +187,8 @@ public class GigaChatPractice extends Plugin {
         JSObject result;
         try {
             result = "short".equals(page.optString("kind")) ? result("answerText", content.substring(0, Math.min(2000, content.length())))
-                : suggestion(content, page);
+                : suggestion(content, page, choice != null && "length".equals(choice.optString("finish_reason"))
+                    ? completeChoicePrefix : null);
         }
         catch (JSONException error) { result = result("error", "response"); }
         if (result.has("error")) result = result("message", page.optBoolean("oneBased") ? "" : content);
@@ -201,9 +203,18 @@ public class GigaChatPractice extends Plugin {
         return result;
     }
 
-    private JSObject suggestion(String content, JSONObject page) throws JSONException {
+    private JSObject suggestion(String content, JSONObject page, String recoveryPattern) throws JSONException {
         if (content.length() > 2000) return result("error", "response");
-        JSONObject answer = new JSONObject(content.trim().replaceFirst("(?is)^```(?:json)?\\s*(.*?)\\s*```$", "$1"));
+        String json = content.trim().replaceFirst("(?is)^```(?:json)?\\s*(.*?)\\s*```$", "$1");
+        JSONObject answer;
+        try {
+            answer = new JSONObject(json);
+        } catch (JSONException error) {
+            if (recoveryPattern == null) throw error;
+            java.util.regex.Matcher prefix = java.util.regex.Pattern.compile(recoveryPattern).matcher(json);
+            if (!prefix.find()) throw error;
+            answer = new JSONObject(prefix.group(1) + "}");
+        }
         boolean single = singleChoice(page);
         boolean matching = "match".equals(page.optString("kind"));
         int offset = page.optBoolean("oneBased") ? 1 : 0;

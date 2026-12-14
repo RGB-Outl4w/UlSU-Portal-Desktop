@@ -93,7 +93,7 @@
         const label = preview.options[index] || copy.noChoice;
         put('li', preview.rows ? `${preview.rows[row]} → ${label}` : label, list);
       }
-    } else put('p', reply.message || copy.noChoice);
+    } else if (!reply.incomplete) put('p', reply.message || copy.noChoice);
     if (reply.explanation) put('p', reply.explanation, box, 'explanation');
     if (reply.incomplete) put('p', copy.incomplete);
     if (reply.filtered) put('p', copy.filtered);
