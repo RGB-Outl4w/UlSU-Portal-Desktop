@@ -394,9 +394,10 @@ public class UlPortalPlugin extends Plugin {
                     }
                 }
             });
-            // Edge-to-edge (targetSdk 35+): keep the page clear of the system bars and the keyboard.
+            // Capacitor's SystemBars already reserves the keyboard height on the activity decor.
+            // Applying the IME inset again here leaves a keyboard-sized gap under the portal.
             ViewCompat.setOnApplyWindowInsetsListener(cover, (v, insets) -> {
-                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return WindowInsetsCompat.CONSUMED;
             });
