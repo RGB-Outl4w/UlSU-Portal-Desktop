@@ -750,6 +750,18 @@ header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-
 .study-row .sub { display: block; grid-column: 2; }
 .study-row > .sub:empty { display: none; }
 .study-field { display: grid; gap: 4px; min-width: 0; }
+#study progress { width: 100%; height: 6px; accent-color: var(--accent); }
+#study progress[data-level="near"] { accent-color: #db941e; }
+#study progress[data-level="over"], #study .study-over { accent-color: var(--danger); color: var(--danger); }
+.study-history { min-width: 0; display: grid; gap: 8px; }
+.study-history .study-answer { display: block; overflow-wrap: anywhere; }
+.study-answer .study-field { gap: 10px; margin-top: 10px; }
+.study-answer .sub { font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.study-reply {
+  white-space: pre-wrap; user-select: text; line-height: 1.65; tab-size: 4;
+  padding: 12px; background: var(--card); border-radius: var(--r); border-left: 3px solid var(--giga-text);
+}
+.study-reply code { color: var(--giga-text); }
 #study textarea {
   width: 100%; min-width: 0; padding: 8px 10px; resize: vertical;
   border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--text); font: inherit;

@@ -371,7 +371,38 @@ app.whenReady().then(async () => {
       await new Promise(resolve => setTimeout(resolve, 10));
       const requests = calls.filter(c => c.action === 'study');
       if (requests.length !== 1 || requests[0].data.prompt !== edit.value || !requests[0].data.confirmed ||
-          dlg.querySelector('.giga-panel textarea').value !== '<b>Ответ</b>') throw new Error('Bad study request or reply');
+          dlg.querySelector('.study-reply').textContent !== '<b>Ответ</b>' || dlg.querySelector('.study-reply b')) throw new Error('Bad study request or reply');
+      buttons().find(b => b.textContent === 'Copy answer').click();
+      buttons().find(b => b.textContent === 'Save answer .txt').click();
+      buttons().find(b => b.textContent === 'GigaChat setup').click();
+      if (!document.querySelector('#practice').open) throw new Error('Missing setup shortcut');
+      back();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      if (!dlg.open || edit.value !== 'Edited excerpt') throw new Error('Setup lost draft');
+      const chooseTemplate = index => {
+        dlg.querySelector('#study-template').click();
+        dlg.querySelectorAll('#ctx button')[index].click();
+      };
+      chooseTemplate(1);
+      if (edit.value === 'Edited excerpt') throw new Error('Draft leaked to another task');
+      const meter = dlg.querySelector('progress');
+      for (const [size, level] of [[21600, 'near'], [24001, 'over']]) {
+        edit.value = 'я'.repeat(size);
+        edit.dispatchEvent(new Event('input'));
+        if (meter.dataset.level !== level || consent.disabled !== (size > 24000)) throw new Error('Bad length warning');
+      }
+      chooseTemplate(0);
+      const material = dlg.querySelector('.study-list input:checked');
+      material.click();
+      material.click();
+      if (edit.value !== 'Edited excerpt' || consent.checked) throw new Error('Draft or consent mismatch');
+      edit.value = 'Second excerpt';
+      edit.dispatchEvent(new Event('input'));
+      consent.click();
+      send.click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      const saved = [...dlg.querySelectorAll('.study-answer pre')].map(el => el.textContent);
+      if (saved.join('|') !== 'Second excerpt|Edited excerpt') throw new Error('Reply history mismatch');
       dlg.querySelector('#study-mode').click();
       dlg.querySelectorAll('#ctx button')[0].click();
       const picksList = dlg.querySelectorAll('.study-list input');
@@ -409,6 +440,8 @@ app.whenReady().then(async () => {
     assert.match(ui.preview, /<coverage>\s*Topic 1\.1 Notes — Access restricted\s*<\/coverage>/);
     assert.equal(ui.withinViewport, true);
     assert.ok(ui.calls.some((call) => call.copy === ui.preview));
+    assert.ok(ui.calls.some(call => call.copy === '<b>Ответ</b>'));
+    assert.ok(ui.calls.some(call => call.name === 'GigaChat-1.txt' && call.text === '<b>Ответ</b>'));
     assert.ok(ui.calls.some((call) => call.name === '1.1 Data.txt' && call.text === ui.preview));
     assert.ok(ui.calls.some((call) => call.open === 'https://chatgpt.com/'));
     assert.equal(ui.closed, true, JSON.stringify({ open: ui.open, retained: ui.retained, dialogs: ui.dialogs }));

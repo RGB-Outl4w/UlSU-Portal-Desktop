@@ -2,6 +2,14 @@
 // {0}, {1} are placeholders. Plural entries: Russian 'one|few|many' -> English 'one|other'.
 // Portal content (course names, teachers, messages) is not translated.
 const EN = {
+  'Черновики и ответы доступны до закрытия окна. Сохраните нужные ответы в TXT.': 'Drafts and answers are cleared when you close this dialog. Save answers as TXT to keep them.',
+  'Скопировать ответ': 'Copy answer',
+  'Сохранить ответ .txt': 'Save answer .txt',
+  'Ответ скопирован.': 'Answer copied.',
+  'Ответ сохранён.': 'Answer saved.',
+  'Отправленный промт': 'Sent prompt',
+  'Длина промта': 'Prompt length',
+  'Подключите личный ключ и закройте это окно, чтобы вернуться к промту.': 'Connect your personal key and close this window to return to your prompt.',
   'Режим': 'Mode',
   'Создать промт': 'Create a prompt',
   'Выполнить в GigaChat': 'Run with GigaChat',

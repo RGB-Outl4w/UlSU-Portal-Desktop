@@ -21,9 +21,9 @@
 
   practice.addEventListener('click', () => open());
   $('#gigachat-open').addEventListener('click', () => open({ setupOnly: true }));
-  window.openQuizAssistantSetup = (trigger) => open({ setupOnly: true, trigger });
+  window.openQuizAssistantSetup = (trigger, study = false) => open({ setupOnly: true, trigger, study });
 
-  async function open({ setupOnly = false, trigger = $('[popovertarget="settings"]') } = {}) {
+  async function open({ setupOnly = false, study = false, trigger = $('[popovertarget="settings"]') } = {}) {
     if (dialog.open) return;
     const settings = $('#settings');
     if (settings.matches(':popover-open')) settings.hidePopover();
@@ -122,7 +122,8 @@
       form, node('Приложение хранит ключ на этом устройстве в зашифрованном виде. Вход в Сбер выполняется в браузере.', { class: 'sub' }));
     setup.open = setupOnly;
     if (setupOnly) {
-      body.replaceChildren(node('Подключите личный ключ GigaChat, чтобы получать подсказки к тестам. Начните попытку в Moodle и откройте кнопку AI.', { class: 'sub' }),
+      body.replaceChildren(node(study ? 'Подключите личный ключ и закройте это окно, чтобы вернуться к промту.'
+        : 'Подключите личный ключ GigaChat, чтобы получать подсказки к тестам. Начните попытку в Moodle и откройте кнопку AI.', { class: 'sub' }),
         h('section', { class: 'giga-panel' }, connection, setup, status,
           h('div', { class: 'study-actions' }, stop)));
     } else body.replaceChildren(node('Учебные вопросы вымышлены. Проверка ответов работает офлайн.', { class: 'sub' }),
