@@ -240,6 +240,7 @@ final class PortalQuizOverlay {
         String kind = snapshot.optString("kind");
         boolean matching = kind.equals("match");
         boolean shortAnswer = kind.equals("short");
+        if (!kind.isEmpty() && !matching && !shortAnswer) return null;
         if (!matching && !shortAnswer && !(snapshot.opt("single") instanceof Boolean)) return null;
         boolean single = snapshot.optBoolean("single");
         String instruction = label(shortAnswer ? "shortPrompt" : matching ? "matchPrompt"

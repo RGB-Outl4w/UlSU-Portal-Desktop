@@ -19,6 +19,7 @@ function launcherPalette(value) {
 const portal = 'https://portal.ulsu.ru';
 
 function quizOverview(value, previous) {
+  if (!URL.canParse(value)) return null;
   const url = new URL(value);
   if (url.origin !== portal || url.username || url.password ||
       !/^\/mod\/quiz\/(view|attempt|startattempt|processattempt|summary|review)\.php$/.test(url.pathname)) return null;
