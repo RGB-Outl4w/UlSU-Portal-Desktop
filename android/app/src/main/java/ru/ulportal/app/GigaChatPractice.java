@@ -126,6 +126,15 @@ public class GigaChatPractice extends Plugin {
                 return keyFile().getBaseFile().exists() ? result("error", "storage") : result("connected", false);
             case "connect": return connect(call.getString("key", "").trim());
             case "review": return review(call);
+            case "study": {
+                String prompt = call.getString("prompt", "");
+                if (!Boolean.TRUE.equals(call.getData().opt("confirmed")) || prompt.trim().isEmpty() || prompt.length() > 24000)
+                    return result("error", "privacy");
+                JSONObject config = new JSONObject(asset("practice-quiz.json"));
+                if (java.util.regex.Pattern.compile(config.getString("studyBlocked"), java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
+                        .matcher(prompt).find()) return result("error", "privacy");
+                return reviewPage(new JSONObject().put("kind", "study").put("prompt", prompt));
+            }
             default: return result("error", "unsupported");
         }
     }
@@ -169,12 +178,13 @@ public class GigaChatPractice extends Plugin {
         JSONObject message = new JSONObject().put("role", "user").put("content", page.getString("prompt"));
         JSONObject quiz = new JSONObject(asset("practice-quiz.json"));
         boolean shortAnswer = "short".equals(page.optString("kind"));
+        boolean study = "study".equals(page.optString("kind"));
         JSONObject payload = new JSONObject().put("model", quiz.getString("model"))
-            .put("max_tokens", quiz.getInt(shortAnswer ? "maxOutputTokens" : "maxStructuredTokens"))
+            .put("max_tokens", quiz.getInt(study ? "studyOutputTokens" : shortAnswer ? "maxOutputTokens" : "maxStructuredTokens"))
             .put("temperature", 0.1)
             .put("messages", new JSONArray().put(message));
-        if (!shortAnswer) payload.put("response_format", quiz.getJSONObject(singleChoice(page) ? "singleFormat" : "format"));
-        JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString());
+        if (!shortAnswer && !study) payload.put("response_format", quiz.getJSONObject(singleChoice(page) ? "singleFormat" : "format"));
+        JSONObject reply = request(API + "chat/completions", "Bearer " + token, payload.toString(), study ? 60000 : 12000);
         return reviewResult(reply, page, quiz.getString("completeChoicePrefix"));
     }
 
@@ -186,7 +196,8 @@ public class GigaChatPractice extends Plugin {
         String content = raw instanceof String ? ((String) raw).trim() : "";
         JSObject result;
         try {
-            result = "short".equals(page.optString("kind")) ? result("answerText", content.substring(0, Math.min(2000, content.length())))
+            result = "study".equals(page.optString("kind")) ? result("message", content)
+                : "short".equals(page.optString("kind")) ? result("answerText", content.substring(0, Math.min(2000, content.length())))
                 : suggestion(content, page, choice != null && "length".equals(choice.optString("finish_reason"))
                     ? completeChoicePrefix : null);
         }
@@ -287,11 +298,15 @@ public class GigaChatPractice extends Plugin {
     }
 
     private JSONObject request(String url, String authorization, String body) throws Exception {
+        return request(url, authorization, body, 12000);
+    }
+
+    private JSONObject request(String url, String authorization, String body, int timeout) throws Exception {
         HttpsURLConnection conn = (HttpsURLConnection) new URL(url).openConnection();
         conn.setSSLSocketFactory(socketFactory());
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(8000);
-        conn.setReadTimeout(12000);
+        conn.setReadTimeout(timeout);
         conn.setRequestProperty("Authorization", authorization);
         conn.setRequestProperty("Accept", "application/json");
         synchronized (connectionLock) {
@@ -305,7 +320,9 @@ public class GigaChatPractice extends Plugin {
                 conn.setRequestProperty("Content-Type", auth ? "application/x-www-form-urlencoded" : "application/json");
                 conn.setRequestMethod("POST");
                 conn.setDoOutput(true);
-                try (var output = conn.getOutputStream()) { output.write(body.getBytes(StandardCharsets.UTF_8)); }
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (var output = conn.getOutputStream()) { output.write(bytes); }
             }
             int status = conn.getResponseCode();
             if (status != 200) throw new HttpError(TOKEN_URL.equals(url) && status == 400 ? 401 : status);

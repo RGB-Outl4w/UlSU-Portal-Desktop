@@ -623,7 +623,8 @@ async function poll() {
     if (userid !== account || sesskey !== key) return null;
     const dead = [notes, convs].find((r) => r.error);
     if (dead) {
-      const code = dead.exception?.errorcode;
+      const code = dead.exception?.errorcode || dead.errorcode;
+      if (code === 'dmlreadexception') return null; // temporary database failure, keep the session
       if (code === 'sitemaintenance') { setSession('maintenance'); return null; }
       log(`session lost (${code}), ${Math.round((Date.now() - lastOk) / 60000)} min after last ok poll`);
       sesskey = null;
@@ -830,6 +831,13 @@ app.whenReady().then(() => {
     portalQuizWindows = createPortalQuizWindows(ipcMain, gigaChat, () => lang, () => {
       try { return JSON.parse(fs.readFileSync(PREFS_FILE(), 'utf8'))?.accent; }
       catch { return undefined; }
+    }, async (win, copy, overview) => {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning', message: copy.databaseTitle, detail: copy.databaseHelp,
+        buttons: [copy.retry, copy.browser, copy.closeQuiz], defaultId: 0, cancelId: 2,
+      });
+      if (response === 1) await shell.openExternal(overview);
+      return ['retry', 'browser', 'close'][response];
     });
   }
   ipcMain.handle('gigaChat', (event, action, args) => {

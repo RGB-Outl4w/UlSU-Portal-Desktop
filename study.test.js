@@ -69,7 +69,7 @@ app.whenReady().then(async () => {
   debuggerClient.on('message', async (_event, method, params) => {
     if (method === 'Fetch.requestPaused') await debuggerClient.sendCommand('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Aborted' });
   });
-  await debuggerClient.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*/app.js' }] });
+  await debuggerClient.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*/app.js' }, { urlPattern: '*/practice-quiz.js' }] });
   try {
     await win.loadFile(fixture);
     const result = await win.webContents.executeJavaScript(`(async () => {
@@ -80,6 +80,12 @@ app.whenReady().then(async () => {
         page, resource, restricted, { type: 'quiz', name: 'Test' }, { type: 'label', content: '<p>Тема</p>' },
       ] };
       const selected = Study.sectionItems(section, (key) => key);
+      const [plain] = await Study.collect([page], {
+        read: async url => ({ url, type: 'text/plain; charset=UTF-8', bytes: new TextEncoder().encode('Введение') }),
+      });
+      if (plain.text !== 'Введение') throw new Error('Text response on a page was lost');
+      const emptyBox = Study.htmlText('<div id="region-main"><div class="box generalbox"></div><div class="pagecontent">Тема</div></div>', 'page');
+      if (!emptyBox.includes('Тема')) throw new Error('Empty Moodle box masked the page text');
       const softWrap = await Study.collect([{
         type: 'label', name: 'Wrapped text',
         content: '<p>количественн&shy;<br>ые</p><p>упорядоченн<br>ые</p><p>северо-<br>западный</p>',
@@ -151,6 +157,16 @@ app.whenReady().then(async () => {
       const boxPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(textBoxPdf())}) });
       const untaggedBoxPdf = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(textBoxPdf(false))}) });
       const scanned = await Study.documentText({ type: 'application/pdf', bytes: new TextEncoder().encode(${JSON.stringify(samplePdf(''))}) });
+      let pdfReads = 0;
+      const [recovered] = await Study.collect([resource], {
+        read: async url => {
+          pdfReads++;
+          return { url, type: 'application/octet-stream',
+            bytes: new TextEncoder().encode(${JSON.stringify(samplePdf('BT /F1 12 Tf 30 700 Td (Readable) Tj ET /Missing Do'))}) };
+        },
+      });
+      if (pdfReads !== 1 || recovered.text !== 'Readable' || recovered.status !== 'recovered')
+        throw new Error('Bad PDF recovery ' + JSON.stringify(recovered));
       const pdf = await import('./study-vendor/pdf.min.mjs');
       const bad = await office('docx', { 'word/document.xml': '<!DOCTYPE a [<!ENTITY leak "private">]><a>&leak;</a>' })
         .then(() => '', (e) => e.message);
@@ -271,19 +287,24 @@ app.whenReady().then(async () => {
         file: () => new Promise((_, reject) => { rejectFile = reject; }),
         studyRead: async (_id, url) => {
           if (url.endsWith('?id=2')) throw new Error('STUDY_RESTRICTED');
+          if (url.endsWith('?id=3')) throw new Error('STUDY_INVALID');
           await new Promise((resolve) => { finishRead = resolve; });
           return {
             url, type: 'text/html', bytes: new TextEncoder().encode('<div role="main"><p>Реальные учебные данные</p></div>'),
           };
         },
         studyCancel: async () => {},
+        gigaChat: async (action, data) => {
+          calls.push({ action, data });
+          return { message: '<b>Ответ</b>', tokens: 100 };
+        },
         studyCopy: async (text) => calls.push({ copy: text }),
         saveData: async (name, text) => { calls.push({ name, text }); return name; },
         open: async (url) => calls.push({ open: url }),
       };
-      await new Promise((resolve, reject) => {
+      for (const src of ['app.js', 'practice-quiz.js']) await new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        script.src = 'app.js';
+        script.src = src;
         script.onload = resolve;
         script.onerror = reject;
         document.head.append(script);
@@ -325,6 +346,8 @@ app.whenReady().then(async () => {
       extract.click();
       const activity = dlg.querySelector('.study-activity[role="status"]');
       const extracting = activity?.textContent === 'Extracting…' && !activity.hidden && extract.hidden;
+      const reading = dlg.querySelector('[data-read=reading]');
+      if (!reading || getComputedStyle(reading).animationName !== 'study-scan') throw new Error('Missing active material indicator');
       finishRead();
       await new Promise((resolve) => setTimeout(resolve, 30));
       const activityCleared = activity?.hidden && !extract.hidden;
@@ -333,6 +356,72 @@ app.whenReady().then(async () => {
       buttons().find((button) => button.textContent === 'Copy and open ChatGPT').click();
       buttons().find((button) => button.textContent === 'Save .txt').click();
       await new Promise((resolve) => setTimeout(resolve, 20));
+      dlg.querySelector('#study-mode').click();
+      dlg.querySelectorAll('#ctx button')[1].click();
+      const edit = dlg.querySelector('.study-body > label textarea[aria-label]');
+      const consent = dlg.querySelector('.giga-panel input');
+      const send = buttons().find(b => b.textContent === 'Send to GigaChat');
+      if (!send.disabled || edit.readOnly || edit.value.includes('Topic 1.1') || !edit.value.includes('Реальные учебные данные'))
+        throw new Error('Unsafe or missing study review');
+      consent.click();
+      edit.value = 'Edited excerpt';
+      edit.dispatchEvent(new Event('input'));
+      if (!send.disabled || consent.checked || calls.some(c => c.action)) throw new Error('Review must reset on edit');
+      consent.click();
+      send.click();
+      const working = dlg.querySelector('.giga-panel[data-working]');
+      const waiting = dlg.querySelector('.study-wait');
+      if (!working || waiting.hidden || getComputedStyle(working, '::before').animationName !== 'study-trace') throw new Error('Missing request animation');
+      send.click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      const requests = calls.filter(c => c.action === 'study');
+      if (!waiting.hidden || working.hasAttribute('data-working') || getComputedStyle(dlg.querySelector('.study-answer')).animationName !== 'answer-land')
+        throw new Error('Request animation did not transition to an answer');
+      if (requests.length !== 1 || requests[0].data.prompt !== edit.value || !requests[0].data.confirmed ||
+          dlg.querySelector('.study-reply').textContent !== '<b>Ответ</b>' || dlg.querySelector('.study-reply b')) throw new Error('Bad study request or reply');
+      buttons().find(b => b.textContent === 'Copy answer').click();
+      buttons().find(b => b.textContent === 'Save answer .txt').click();
+      buttons().find(b => b.textContent === 'GigaChat setup').click();
+      if (!document.querySelector('#practice').open) throw new Error('Missing setup shortcut');
+      back();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      if (!dlg.open || edit.value !== 'Edited excerpt') throw new Error('Setup lost draft');
+      const chooseTemplate = index => {
+        dlg.querySelector('#study-template').click();
+        dlg.querySelectorAll('#ctx button')[index].click();
+      };
+      chooseTemplate(1);
+      if (edit.value === 'Edited excerpt') throw new Error('Draft leaked to another task');
+      const meter = dlg.querySelector('progress');
+      for (const [size, level] of [[21600, 'near'], [24001, 'over']]) {
+        edit.value = 'я'.repeat(size);
+        edit.dispatchEvent(new Event('input'));
+        if (meter.dataset.level !== level || consent.disabled !== (size > 24000)) throw new Error('Bad length warning');
+      }
+      chooseTemplate(0);
+      const material = dlg.querySelector('.study-list input:checked');
+      material.click();
+      material.click();
+      if (edit.value !== 'Edited excerpt' || consent.checked) throw new Error('Draft or consent mismatch');
+      edit.value = 'Second excerpt';
+      edit.dispatchEvent(new Event('input'));
+      consent.click();
+      send.click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      const saved = [...dlg.querySelectorAll('.study-answer pre')].map(el => el.textContent);
+      if (saved.join('|') !== 'Second excerpt|Edited excerpt') throw new Error('Reply history mismatch');
+      dlg.querySelector('#study-mode').click();
+      dlg.querySelectorAll('#ctx button')[0].click();
+      const picksList = dlg.querySelectorAll('.study-list input');
+      for (const pick of picksList) if (pick.checked) pick.click();
+      picksList[picksList.length - 1].click();
+      extract.click();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const paste = dlg.querySelector('.study-body > label:not([hidden]) textarea:not([readonly])');
+      if (!paste || edit.value) throw new Error('Missing extraction fallback');
+      paste.value = 'Пример текста';
+      paste.dispatchEvent(new Event('input'));
+      if (!edit.value.includes('Пример текста')) throw new Error('Manual fallback lost text');
       const closeEvent = new Promise((resolve) => dlg.addEventListener('close', resolve, { once: true }));
       back();
       const exitDisplay = getComputedStyle(dlg).display;
@@ -358,6 +447,8 @@ app.whenReady().then(async () => {
     assert.match(ui.preview, /<coverage>\s*Topic 1\.1 Notes — Access restricted\s*<\/coverage>/);
     assert.equal(ui.withinViewport, true);
     assert.ok(ui.calls.some((call) => call.copy === ui.preview));
+    assert.ok(ui.calls.some(call => call.copy === '<b>Ответ</b>'));
+    assert.ok(ui.calls.some(call => call.name === 'GigaChat-1.txt' && call.text === '<b>Ответ</b>'));
     assert.ok(ui.calls.some((call) => call.name === '1.1 Data.txt' && call.text === ui.preview));
     assert.ok(ui.calls.some((call) => call.open === 'https://chatgpt.com/'));
     assert.equal(ui.closed, true, JSON.stringify({ open: ui.open, retained: ui.retained, dialogs: ui.dialogs }));
@@ -454,7 +545,10 @@ app.whenReady().then(async () => {
     const reduced = await win.webContents.executeJavaScript(`(async () => {
       document.querySelector('.study-section-action button').click();
       const dialog = document.querySelector('#study');
-      const opens = dialog.open && dialog.getAnimations().length === 0;
+      const opens = dialog.open && dialog.getAnimations({ subtree: true }).length === 0;
+      const row = dialog.querySelector('.study-row');
+      row.dataset.read = 'reading';
+      if (getComputedStyle(row).animationName !== 'none') throw new Error('Reduced motion must suppress scanning');
       const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
       dialog.close();
       await closed;

@@ -1,5 +1,21 @@
 # Changelog / История изменений
 
+## 1.3.3 — 2026-12-19
+
+**English**
+- Study Assistant can recover text from some damaged PDFs, read plain text and accept pasted excerpts after extraction failures. You can review, edit and explicitly send a study prompt to your personal GigaChat account.
+- Switch tasks without losing edited prompts. Copy or save answers from the current session, check the prompt length and open GigaChat setup directly from the assistant.
+- New motion highlights extraction, GigaChat requests and incoming answers. Reduced motion also covers dialog backdrops.
+- If Moodle reports a database read error during a quiz, Retry opens the quiz overview or dashboard without resending answers or starting an attempt. Check the timer and continue the existing attempt if available.
+- Notification checks now keep the current session when Moodle reports a database read error.
+
+**Русский**
+- ИИ-помощник читает обычный текст, восстанавливает текст некоторых повреждённых PDF и позволяет вставить фрагмент вручную при ошибке извлечения. Учебный промт можно проверить, отредактировать и отправить в GigaChat с личным ключом.
+- При смене задания сохраняются черновики промтов. До закрытия окна можно скопировать или сохранить ответы. В помощнике появились индикатор длины промта и кнопка настройки GigaChat.
+- Новые анимации показывают извлечение текста, запрос к GigaChat и появление ответа. Режим уменьшения движения действует и на фон диалогов.
+- При ошибке чтения базы данных Moodle кнопка «Повторить» откроет страницу теста или личный кабинет без повторной отправки ответов и без начала новой попытки. Проверьте таймер и по возможности продолжите текущую попытку.
+- При ошибке чтения базы данных во время проверки уведомлений приложение сохраняет текущий сеанс.
+
 ## 1.3.2 — 2026-12-14
 
 **English**

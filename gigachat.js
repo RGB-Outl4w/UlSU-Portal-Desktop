@@ -131,7 +131,7 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion, e
     const expires = Number(info.expires_at);
     return { authorization: `Bearer ${info.access_token}`, expiresAt: expires < 1e12 ? expires * 1000 : expires };
   }
-  return async (action, { key, lang, page, snapshot, owner } = {}) => {
+  return async (action, { key, lang, page, snapshot, owner, prompt, confirmed } = {}) => {
     if (action === 'quiz') return { pages: pagesFor(lang, extraPages), ...(written ? { written } : {}) };
     if (action === 'cancel') {
       if (active?.owner === owner) active?.controller.abort();
@@ -149,9 +149,12 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion, e
     }
     const writtenReview = action === 'reviewWritten' && Boolean(written);
     const portalReview = action === 'reviewPortal' && portalQuiz;
-    if (action !== 'connect' && action !== 'review' && !writtenReview && !portalReview) return { error: 'unsupported' };
+    const study = action === 'study';
+    if (study && (confirmed !== true || typeof prompt !== 'string' || !prompt.trim() || prompt.length > 24000
+      || new RegExp(quiz.studyBlocked, 'iu').test(prompt))) return { error: 'privacy' };
+    if (action !== 'connect' && action !== 'review' && !writtenReview && !portalReview && !study) return { error: 'unsupported' };
     const connect = action === 'connect';
-    const fixture = portalReview ? prepare(snapshot, lang)
+    const fixture = study ? { prompt } : portalReview ? prepare(snapshot, lang)
       : writtenReview ? written : Number.isInteger(page) ? pagesFor(lang, extraPages)[page] : undefined;
     if (!connect && !fixture) return { error: 'invalid-page' };
     if (connect) {
@@ -167,7 +170,7 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion, e
     }
     const controller = new AbortController();
     active = { owner, controller };
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(study ? 60000 : 20000)]);
     try {
       const authorized = connect || !(token?.expiresAt > Date.now() + 30000) ? await authorize(key, signal) : token;
       const { authorization } = authorized;
@@ -182,14 +185,15 @@ function createGigaChat({ read, save, remove, request = send, writtenQuestion, e
         return { connected: true };
       }
       token = authorized;
-      const structured = !writtenReview && fixture.kind !== 'short';
-      const payload = { model: quiz.model, max_tokens: structured ? quiz.maxStructuredTokens : quiz.maxOutputTokens, temperature: 0.1,
+      const structured = !study && !writtenReview && fixture.kind !== 'short';
+      const output = study ? quiz.studyOutputTokens : structured ? quiz.maxStructuredTokens : quiz.maxOutputTokens;
+      const payload = { model: quiz.model, max_tokens: output, temperature: 0.1,
         messages: [{ role: 'user', content: fixture.prompt }] };
       if (structured) payload.response_format = singleChoice(fixture) ? quiz.singleFormat : quiz.format;
       const body = JSON.stringify(payload);
       const reply = await request('chat', { authorization, body, signal });
       signal.throwIfAborted();
-      return reviewResult(reply, writtenReview ? null : fixture);
+      return reviewResult(reply, study || writtenReview ? null : fixture);
     } catch (error) {
       if (error.status === 401 || error.status === 403) token = undefined;
       const code = errorCode(error, signal);

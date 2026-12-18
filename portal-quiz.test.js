@@ -1,9 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isAttempt, prepare } = require('./portal-quiz-source');
+const { isAttempt, prepare, databaseError } = require('./portal-quiz-source');
 const { createGigaChat } = require('./gigachat');
 
 const question = { question: 'Which key uniquely identifies a row?', options: ['Foreign key', 'Primary key'], single: true };
+
+test('database recovery recognises fallback pages without covering active quiz forms', () => {
+  const page = { body: { innerText: 'Ошибка чтения из базы данных' }, querySelector: () => null, querySelectorAll: () => [] };
+  assert.equal(databaseError(page), true);
+  page.body.innerText = 'Lesson on Error reading from database';
+  assert.equal(databaseError(page), false);
+  page.querySelectorAll = () => [{ innerText: 'Error code: dmlreadexception' }];
+  assert.equal(databaseError(page), true);
+  page.querySelector = () => ({ id: 'responseform' });
+  assert.equal(databaseError(page), false);
+});
 
 test('only a top-level trusted Moodle attempt route is eligible', () => {
   assert.equal(isAttempt('https://portal.ulsu.ru/mod/quiz/attempt.php?attempt=42&cmid=8'), true);

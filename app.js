@@ -1707,6 +1707,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     feedback.textContent = '';
     for (const row of rows) {
       row.result = null;
+      delete row.el.dataset.read;
       row.status.textContent = row.item.restricted ? T(Study.statuses.restricted) : '';
     }
     update();
@@ -1716,7 +1717,8 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
         progress(index, status) {
           if (status !== 'reading') finished++;
           const completion = active[index].item.completion;
-          if (!completion?.manual && completion?.done === false && ['ok', 'chapter', 'scan', 'empty'].includes(status)) refreshAfter = true;
+          if (!completion?.manual && completion?.done === false && ['ok', 'recovered', 'chapter', 'scan', 'empty'].includes(status)) refreshAfter = true;
+          active[index].el.dataset.read = status;
           active[index].status.textContent = T(Study.statuses[status]);
           feedback.textContent = T('Проверено материалов: {0} из {1}', finished, active.length);
         },
@@ -1770,30 +1772,157 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   if (scope) scope.id = 'study-topic';
   const all = button('Выбрать все материалы', () => choose(items));
   const none = button('Снять выбор', () => choose([]));
+  const mode = select([['local', T('Создать промт')], ['giga', T('Выполнить в GigaChat')]], 'local', () => {
+    feedback.textContent = '';
+    update();
+  });
+  mode.id = 'study-mode';
+  mode.setAttribute('aria-labelledby', 'study-mode-label study-mode');
+  // Dialog-local only. Never persist course text or include history in a request.
+  const drafts = new Map();
+  const excerpts = new Map();
+  let selectionKey, draftKey;
+  const paste = h('textarea', { rows: '4', oninput: () => {
+    excerpts.set(selectionKey, paste.value);
+    update();
+  } });
+  let hasSource = false;
+  const fallback = h('label', { class: 'study-field', hidden: '' }, T('Не удалось извлечь текст? Вставьте нужный фрагмент вручную.'), paste);
+  const consent = h('input', { type: 'checkbox', onchange: review });
+  const history = h('div', { class: 'study-history' });
+  const sessionAnswers = h('section', { class: 'study-history', hidden: '' },
+    h('p', { class: 'sub' }, T('Черновики и ответы доступны до закрытия окна. Сохраните нужные ответы в TXT.')), history);
+  const meter = h('progress', { max: '24000', 'aria-label': T('Длина промта'), hidden: '' });
+  const setup = button('Настройка GigaChat', () => window.openQuizAssistantSetup(setup, true));
+  function rememberAnswer(prompt, text, stats) {
+    const number = history.childElementCount + 1;
+    const status = h('span', { class: 'sub', role: 'status' });
+    const acknowledge = message => {
+      status.textContent = T(message);
+      if (!calm.matches) status.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }],
+        { duration: 220, easing: 'ease-out' });
+    };
+    const copyAnswer = button('Скопировать ответ', () => perform(async () => {
+      await portal.studyCopy(text);
+      acknowledge('Ответ скопирован.');
+    }));
+    const saveAnswer = button('Сохранить ответ .txt', () => perform(async () => {
+      if (await portal.saveData('GigaChat-' + number + '.txt', text)) acknowledge('Ответ сохранён.');
+    }));
+    const entry = h('details', { class: 'giga-panel study-answer', open: '' },
+      h('summary', {}, T('Ответ GigaChat') + ' #' + number + ' · ' + template.textContent),
+      h('div', { class: 'study-field' },
+        h('div', { class: 'study-reply', tabindex: '0' }, text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, i) =>
+          i % 2 === 0 ? part : part.startsWith('**') ? h('strong', {}, part.slice(2, -2)) : h('code', {}, part.slice(1, -1)))),
+        h('span', { class: 'sub' }, stats),
+        h('details', {}, h('summary', {}, T('Отправленный промт')), h('pre', { class: 'giga-preview' }, prompt)),
+        h('div', { class: 'study-actions' }, copyAnswer, saveAnswer, status)));
+    for (const previous of history.children) previous.open = false;
+    history.prepend(entry);
+    sessionAnswers.hidden = false;
+  }
+  const report = h('p', { class: 'sub', role: 'status' });
+  const remote = h('div', { class: 'giga-panel', hidden: '' },
+    h('p', {}, T('Сбер получит весь текст предпросмотра. Отредактируйте его перед отправкой. Используются ваши токены. Подключение — в настройках GigaChat.')),
+    h('label', { class: 'study-row' }, consent, T('Я удалил персональные и конфиденциальные данные и имею право передать этот текст Сберу.')),
+    h('div', { class: 'study-actions' }, setup, report));
+  let sending = false;
+  const stop = button('Остановить запрос', () => {
+    if (sending) portal.gigaChat('cancel').catch(() => {});
+  });
+  const waiting = h('span', { class: 'study-wait', role: 'status', hidden: '' },
+    h('span', { 'aria-hidden': 'true' }, icon('sparkles')), T('Запрос к GigaChat…'));
+  const send = button('Отправить в GigaChat', async () => {
+    review();
+    if (send.disabled || send.hidden) return;
+    sending = true;
+    consent.checked = false;
+    const submitted = preview.value;
+    report.textContent = '';
+    review();
+    const result = await portal.gigaChat('study', { prompt: submitted, confirmed: true }).catch(() => ({ error: 'network' }));
+    sending = false;
+    if (!dlg.open || !remote.isConnected) return;
+    const stats = [
+      result.error === 'privacy' ? T('Удалите контакты, ссылки на портал и данные для входа из предпросмотра.')
+        : result.error ? window.gigaErrorText(result)
+        : result.filtered ? T('GigaChat ограничил содержимое ответа.')
+        : result.incomplete ? T('GigaChat достиг лимита длины ответа.')
+        : !result.message ? T('GigaChat не вернул текст.') : '',
+      Number.isInteger(result.tokens) ? T('Токенов по данным GigaChat: {0}', result.tokens) : '',
+    ].filter(Boolean).join(' · ');
+    report.textContent = result.message ? '' : stats;
+    if (result.message) rememberAnswer(submitted, result.message, stats);
+    review();
+    (result.message ? sessionAnswers : remote).scrollIntoView({ block: result.message ? 'start' : 'nearest' });
+  }, 'btn');
 
-  function update() {
-    const active = rows.filter((row) => row.pick.checked);
-    const results = active.map((row) => row.result).filter(Boolean);
-    const instruction = Number(template.value) === Study.templates.length - 1 ? custom.value.trim() : T(Study.templates[template.value][1]);
-    customField.hidden = Number(template.value) !== Study.templates.length - 1;
-    const prompt = results.some((result) => result.text) && instruction
-      ? Study.prompt({ course, topic: currentTopic, instruction }, results, T) : '';
-    if (preview.value !== prompt) preview.value = prompt;
+  function resetReview() {
+    consent.checked = false;
+    report.textContent = '';
+    review();
+  }
+
+  function review() {
+    const direct = mode.value === 'giga';
+    const prompt = preview.value;
+    const busy = !!run || sending;
+    const incomplete = rows.some(row => row.pick.checked && !row.result);
     const size = Study.size(prompt);
     info.textContent = !prompt ? '' : [
       T('Примерно {0} токенов', size.tokens.toLocaleString(LOCALE)),
-      prompt.length > limit ? T('Промт превышает лимит. Снимите выбор с части материалов.')
+      direct ? T('{0} из 24 000 символов. Сократите текст, если он длиннее.', prompt.length)
+        : prompt.length > limit ? T('Промт превышает лимит. Снимите выбор с части материалов.')
         : size.warning ? T('Большой промт может не поместиться в выбранном ИИ-сервисе.') : '',
     ].filter(Boolean).join(' · ');
+    remote.hidden = !direct;
+    remote.toggleAttribute('data-working', sending);
+    setup.disabled = busy;
+    meter.hidden = !direct;
+    meter.value = prompt.length;
+    meter.dataset.level = prompt.length > meter.max ? 'over' : prompt.length >= meter.max * 0.9 ? 'near' : 'ok';
+    info.classList.toggle('study-over', direct && prompt.length > meter.max);
+    preview.readOnly = !direct || busy || incomplete || !hasSource;
+    mode.disabled = template.disabled = custom.disabled = paste.disabled = busy;
+    extract.disabled = busy || !rows.some(row => row.pick.checked);
+    if (scope) scope.disabled = busy;
+    all.disabled = none.disabled = busy;
+    for (const row of rows) row.pick.disabled = busy;
+    copy.hidden = save.hidden = chat.hidden = direct;
+    copy.disabled = save.disabled = chat.disabled = busy || !prompt || prompt.length > limit || incomplete;
+    stop.hidden = !sending;
+    waiting.hidden = !sending;
+    send.hidden = !direct || sending;
+    consent.disabled = busy || incomplete || !hasSource || !prompt.trim() || prompt.length > 24000;
+    send.disabled = consent.disabled || !consent.checked;
+  }
+  preview.oninput = () => {
+    drafts.set(draftKey, preview.value);
+    resetReview();
+  };
+
+  function update() {
+    const active = rows.filter((row) => row.pick.checked);
+    selectionKey = rows.map(row => row.pick.checked ? '1' : '0').join('');
+    const excerpt = excerpts.get(selectionKey) || '';
+    if (paste.value !== excerpt) paste.value = excerpt;
+    const results = active.map((row) => row.result).filter(Boolean);
+    const instruction = Number(template.value) === Study.templates.length - 1 ? custom.value.trim() : T(Study.templates[template.value][1]);
+    customField.hidden = Number(template.value) !== Study.templates.length - 1;
+    fallback.hidden = !results.some(r => ['invalid', 'empty', 'unsupported', 'scan', 'limit', 'missing', 'recovered'].includes(r.status));
+    if (!fallback.hidden && paste.value.trim()) results.push({ name: T('Вставленный текст'), text: paste.value.trim() });
+    hasSource = results.some((result) => result.text) && !!instruction;
+    const prompt = hasSource
+      ? Study.prompt({ course, topic: currentTopic, instruction, omitTitles: mode.value === 'giga' }, results, T) : '';
+    // Match the exact source and instructions, including any re-extraction changes.
+    draftKey = selectionKey + ':' + template.value + ':' + prompt;
+    const displayed = mode.value === 'giga' ? (drafts.get(draftKey) ?? prompt) : prompt;
+    if (preview.value !== displayed) preview.value = displayed;
     selection.textContent = T('Выбрано материалов: {0} из {1}', active.length, items.length);
-    extract.disabled = !!run || !active.length;
     extract.hidden = !!run;
     cancel.hidden = !run;
     activity.hidden = !run;
-    if (scope) scope.disabled = !!run;
-    all.disabled = none.disabled = !!run;
-    for (const row of rows) row.pick.disabled = !!run;
-    copy.disabled = save.disabled = chat.disabled = !!run || !prompt || prompt.length > limit || active.length > results.length;
+    resetReview();
   }
 
   custom.oninput = update;
@@ -1806,14 +1935,16 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       selection, h('div', { class: 'study-list' }, rows.map((row) => row.el)),
       h('div', { class: 'study-actions' }, extract, activity, cancel),
       h('div', { class: 'study-field' }, h('span', { id: 'study-template-label' }, T('Шаблон задания')), template), customField,
-      h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), info, feedback),
-    h('div', { class: 'study-actions study-footer' }, copy, save, chat));
-  const background = () => { if (mobile && document.hidden) run?.abort(); };
+      fallback, h('div', { class: 'study-field' }, h('span', { id: 'study-mode-label' }, T('Режим')), mode),
+      h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), meter, info, feedback, remote, sessionAnswers),
+    h('div', { class: 'study-actions study-footer' }, copy, save, chat, send, waiting, stop));
+  const background = () => { if (mobile && document.hidden) { run?.abort(); stop.click(); } };
   document.addEventListener('visibilitychange', background);
   dlg.addEventListener('close', async () => {
     const previous = run;
     run = null;
     previous?.abort();
+    stop.click();
     itemsRead.clear();
     document.removeEventListener('visibilitychange', background);
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });

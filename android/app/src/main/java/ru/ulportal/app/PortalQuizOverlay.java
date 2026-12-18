@@ -5,6 +5,8 @@ import android.animation.PropertyValuesHolder;
 import android.animation.StateListAnimator;
 import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -50,6 +52,8 @@ final class PortalQuizOverlay {
     private final JSONObject copy;
     private final int accent;
     private final String reader;
+    private final String errorCheck;
+    private boolean checked;
     private int generation;
     private AlertDialog dialog;
     private Object request;
@@ -69,8 +73,9 @@ final class PortalQuizOverlay {
         String color = prefs.optString("accent");
         accent = color.matches("#[0-9a-fA-F]{6}") ? Color.parseColor(color) : 0xff0d45ca;
         // A local function reads the DOM. The page has no native interface to the assistant or provider.
-        reader = "(() => { const module = {exports:{}};\n" + giga.asset("portal-quiz-source.js")
-            + "\nreturn module.exports.read(document, location.href); })()";
+        String source = "(() => { const module = {exports:{}};\n" + giga.asset("portal-quiz-source.js");
+        reader = source + "\nreturn module.exports.read(document, location.href); })()";
+        errorCheck = source + "\nreturn module.exports.databaseError(document); })()";
 
         toggle = new Button(activity);
         toggle.setText("AI");
@@ -163,6 +168,7 @@ final class PortalQuizOverlay {
 
     void pageStarted() {
         generation++;
+        checked = false;
         toggle.setActivated(false);
         toggle.setPressed(false);
         toggle.setVisibility(View.GONE);
@@ -172,8 +178,34 @@ final class PortalQuizOverlay {
         stop();
     }
 
-    void pageFinished(String url) {
-        toggle.setVisibility(attempt(url) && url.equals(web.getUrl()) ? View.VISIBLE : View.GONE);
+    void pageFinished(String url, Runnable close) {
+        if (checked || url == null || !url.equals(web.getUrl())) return;
+        checked = true;
+        String overview = QuizRecovery.overview(url);
+        if (overview == null) return;
+        int start = generation;
+        String target = overview;
+        web.evaluateJavascript(errorCheck, value -> {
+            if (start != generation || !url.equals(web.getUrl()) || activity.isFinishing()) return;
+            if (!"true".equals(value) && !"false".equals(value)) return;
+            if (!"true".equals(value)) {
+                if (attempt(url)) toggle.setVisibility(View.VISIBLE);
+                return;
+            }
+            dialog = new AlertDialog.Builder(activity)
+                .setTitle(label("databaseTitle")).setMessage(label("databaseHelp"))
+                .setPositiveButton(label("retry"), (d, which) -> {
+                    if (start == generation && url.equals(web.getUrl())) web.loadUrl(target);
+                })
+                .setNeutralButton(label("browser"), (d, which) -> {
+                    try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target))); }
+                    catch (ActivityNotFoundException ignored) {
+                        android.widget.Toast.makeText(activity, target, android.widget.Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton(label("closeQuiz"), (d, which) -> close.run())
+                .show();
+        });
     }
 
     private static boolean attempt(String url) {
@@ -208,6 +240,7 @@ final class PortalQuizOverlay {
         String kind = snapshot.optString("kind");
         boolean matching = kind.equals("match");
         boolean shortAnswer = kind.equals("short");
+        if (!kind.isEmpty() && !matching && !shortAnswer) return null;
         if (!matching && !shortAnswer && !(snapshot.opt("single") instanceof Boolean)) return null;
         boolean single = snapshot.optBoolean("single");
         String instruction = label(shortAnswer ? "shortPrompt" : matching ? "matchPrompt"

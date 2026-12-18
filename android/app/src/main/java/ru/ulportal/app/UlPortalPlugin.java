@@ -445,7 +445,7 @@ public class UlPortalPlugin extends Plugin {
                     fitWidth(view);
                     if (isLoginPage(page)) loginStyle(view);
                     if (closing[0]) return;
-                    if (quiz != null) quiz.pageFinished(page);
+                    if (quiz != null) quiz.pageFinished(page, close[0]);
                     if (!login || isLoginPage(page) || !page.startsWith(BASE + "/")) {
                         view.animate().alpha(1f).setDuration(180);
                         return;

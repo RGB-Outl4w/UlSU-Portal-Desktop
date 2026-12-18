@@ -4,6 +4,27 @@ const { createGigaChat } = require('./gigachat');
 
 const key = Buffer.from('personal-client:mock-secret').toString('base64');
 
+test('study mode needs explicit review and sends only bounded plain text once', async () => {
+  const { run, calls } = fixture('Краткий ответ', 'length', 767);
+  const prompt = 'Составь конспект';
+  assert.deepEqual(await run('study', { prompt }), { error: 'privacy' });
+  for (const text of ['', 'a'.repeat(24001), 'test@example.org', '+7 912 345-67-89', 'password: xyz',
+    'https://portal.ulsu.ru/my/', 'КОД MAX: 123456', 'Authorization: Basic abcd']) {
+    assert.deepEqual(await run('study', { prompt: text, confirmed: true }), { error: 'privacy' });
+  }
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await run('study', { prompt, confirmed: true }), { error: 'disconnected' });
+  await run('connect', { key });
+  const result = await run('study', { prompt, confirmed: true, files: ['ignore'], course: 'ignore' });
+  assert.deepEqual(result, { message: 'Краткий ответ', incomplete: true, tokens: 767 });
+  assert.deepEqual(calls.map(c => c.target), ['token', 'models', 'chat']);
+  const body = JSON.parse(calls[2].body);
+  assert.deepEqual(body.messages, [{ role: 'user', content: prompt }]);
+  assert.equal(body.max_tokens, 1024);
+  assert.equal(body.response_format, undefined);
+  assert.ok(!calls[2].body.includes('ignore'));
+});
+
 function fixture(content = '{"choices":[1],"explanation":"Однозначно определяет строку."}', finishReason, tokens) {
   const calls = [];
   let stored;

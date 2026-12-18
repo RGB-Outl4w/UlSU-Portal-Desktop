@@ -750,6 +750,23 @@ header h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-
 .study-row .sub { display: block; grid-column: 2; }
 .study-row > .sub:empty { display: none; }
 .study-field { display: grid; gap: 4px; min-width: 0; }
+#study progress { width: 100%; height: 6px; appearance: none; --level: var(--accent); }
+#study progress::-webkit-progress-bar { background: var(--sk); border-radius: 6px; overflow: hidden; }
+#study progress::-webkit-progress-value {
+  background: var(--level); border-radius: inherit; transition: width 180ms var(--ease), background-color 240ms;
+}
+#study progress[data-level="near"] { --level: #db941e; }
+#study progress[data-level="over"] { --level: var(--danger); }
+#study .study-over { color: var(--danger); }
+.study-history { min-width: 0; display: grid; gap: 8px; }
+.study-history .study-answer { display: block; overflow-wrap: anywhere; }
+.study-answer .study-field { gap: 10px; margin-top: 10px; }
+.study-answer .sub { font: 12px/1.5 ui-monospace, Consolas, monospace; }
+.study-reply {
+  white-space: pre-wrap; user-select: text; line-height: 1.65; tab-size: 4;
+  padding: 12px; background: var(--card); border-radius: var(--r); border-left: 3px solid var(--giga-text);
+}
+.study-reply code { color: var(--giga-text); }
 #study textarea {
   width: 100%; min-width: 0; padding: 8px 10px; resize: vertical;
   border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--text); font: inherit;
@@ -1141,8 +1158,83 @@ details { interpolate-size: allow-keywords; }
 details::details-content { height: 0; overflow: clip; transition: height var(--t) var(--ease), content-visibility var(--t) allow-discrete; }
 details[open]::details-content { height: auto; }
 
+/* Keep the tap target still while the glyph responds. */
+#tabbar button .i { transition: scale .2s var(--ease), translate .25s var(--ease); }
+#tabbar button.active .i { translate: 0 -2px; scale: 1.08; }
+#tabbar button:active .i { scale: .88; translate: 0 1px; }
+:is(.study-chip, .study-item-btn) .i {
+  transition: rotate .36s var(--ease), scale .24s var(--ease), color .2s;
+}
+@media (hover: hover) {
+  :is(.study-chip, .study-item-btn):hover .i { rotate: 18deg; scale: 1.18; color: var(--accent); }
+}
+:is(.study-chip, .study-item-btn):active .i { scale: .82; rotate: -12deg; }
+:is(#study, #practice) :is(.btn, .tool-btn, .icon-btn, .select), #practice-open {
+  transition: scale .18s var(--ease), color .16s, border-color .16s, background-color .18s, opacity .18s;
+}
+:is(#study, #practice) button:enabled:active, #practice-open:active { scale: .964; transition-duration: 75ms; }
+:is(#study, #practice) .btn:disabled { opacity: .52; cursor: default; filter: none; }
+:is(#study, #practice) :is(textarea, input[type=password], .select) {
+  transition: box-shadow .22s var(--ease), border-color .18s, scale .18s var(--ease);
+}
+:is(#study, #practice) :is(textarea:focus, input[type=password]:focus, .select[aria-expanded=true]) {
+  box-shadow: 0 0 0 4px var(--accent-soft); border-color: var(--accent);
+}
+.study-row { transition: background-color .19s, box-shadow .24s var(--ease); }
+.study-list .study-row:has(:checked) {
+  background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.study-row input { transition: scale .2s var(--ease); }
+.study-row:active input:enabled { scale: .78; }
+.study-row[data-read=reading] {
+  background-image: linear-gradient(110deg, transparent 35%, var(--accent-soft) 50%, transparent 65%);
+  background-size: 250% 100%; animation: study-scan 1.6s ease-in-out infinite;
+}
+@keyframes study-scan { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.study-row[data-read]:not([data-read=reading]) > .sub { animation: study-arrive .25s var(--ease); }
+.study-row:is([data-read=ok], [data-read=chapter]) > .sub::before { content: '✓ '; color: var(--practice); }
+.study-custom, .study-activity, #study .study-body > .giga-panel,
+.study-footer > button, .practice-question legend {
+  animation: study-arrive .24s var(--ease);
+}
+@keyframes study-arrive { from { opacity: 0; translate: 0 6px; } }
+
+/* A moving glint follows the top edge only while a provider request is in flight. */
+.study-wait { display: inline-flex; gap: 9px; align-items: center; padding: 6px; animation: study-arrive .2s var(--ease); }
+.study-wait > span { display: grid; color: var(--accent); animation: study-twinkle 1.65s ease-in-out infinite; }
+@keyframes study-twinkle {
+  0%, 100% { scale: .9; rotate: -9deg; }
+  45% { scale: 1.12; rotate: 12deg; filter: drop-shadow(0 0 5px currentColor); }
+}
+.giga-panel[data-working] { position: relative; }
+.giga-panel[data-working]::before {
+  content: ''; pointer-events: none; position: absolute; top: -1px; left: 5%; width: 30%; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--giga-text), transparent);
+  filter: drop-shadow(0 1px 4px var(--giga-text)); animation: study-trace 1.35s ease-in-out infinite alternate;
+}
+@keyframes study-trace { to { translate: 200% 0; } }
+.giga-panel summary { list-style: none; }
+.giga-panel summary::before {
+  content: ''; display: inline-block; vertical-align: .12em; width: .44em; height: .44em;
+  border: solid currentColor; border-width: 0 2px 2px 0; margin: 0 .7em 0 .12em;
+  rotate: -45deg; transition: rotate .22s var(--ease);
+}
+.giga-panel details[open] > summary::before, .study-answer[open] > summary::before { rotate: 45deg; }
+.study-answer { animation: answer-land .38s var(--ease); transform-origin: top center; }
+@keyframes answer-land {
+  from { opacity: 0; translate: 0 12px; scale: .985; }
+  55% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--giga-text) 14%, transparent); }
+  to { box-shadow: 0 0 0 7px transparent; }
+}
+.study-answer[open] .study-reply { animation: study-arrive .26s .07s var(--ease) backwards; }
+.study-answer[open] .study-actions { animation: study-arrive .22s .12s var(--ease) backwards; }
+
 /* ---------- motion off ---------- */
 @media (prefers-reduced-motion: reduce) {
+  dialog::backdrop { transition: none !important; }
+  progress::-webkit-progress-value { transition: none !important; }
+  details::details-content { transition: none !important; }
   *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
     animation: none !important; transition: none !important;
   }

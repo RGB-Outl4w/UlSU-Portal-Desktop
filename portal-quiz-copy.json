@@ -1,5 +1,10 @@
 {
   "en": {
+    "databaseTitle": "The portal couldn’t read quiz data",
+    "databaseHelp": "The timer may still be running. Your last answer may be unsaved. Retry opens the quiz overview or dashboard. Continue the existing attempt if available. If the error persists, contact your instructor.",
+    "retry": "Retry",
+    "browser": "Open in browser",
+    "closeQuiz": "Close quiz window",
     "resize": "Resize assistant vertically",
     "singlePrompt": "JSON: choice = one option number (0 if unsure), explanation = one short English sentence using answer text without option numbers.",
     "multiplePrompt": "JSON: choices = all correct option numbers ([] if unsure), explanation = one short English sentence using answer text without option numbers.",
@@ -30,6 +35,11 @@
     "tokens": "Tokens reported by GigaChat"
   },
   "ru": {
+    "databaseTitle": "Портал не смог прочитать данные теста",
+    "databaseHelp": "Таймер может продолжать отсчёт. Последний ответ мог не сохраниться. Кнопка «Повторить» откроет страницу теста или личный кабинет. По возможности продолжите текущую попытку. Если ошибка повторится, сообщите преподавателю.",
+    "retry": "Повторить",
+    "browser": "Открыть в браузере",
+    "closeQuiz": "Закрыть окно теста",
     "resize": "Изменить высоту помощника",
     "singlePrompt": "JSON: choice — номер одного варианта (0 при сомнении), explanation — короткая фраза на русском с текстом ответа без номеров.",
     "multiplePrompt": "JSON: choices — номера всех верных вариантов ([] при сомнении), explanation — короткая фраза на русском с текстом ответа без номеров.",
