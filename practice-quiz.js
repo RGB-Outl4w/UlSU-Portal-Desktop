@@ -161,6 +161,7 @@
       key.disabled = connect.disabled = disconnect.disabled = pending;
       disconnect.hidden = !canRemove;
       stop.hidden = !pending;
+      connection.closest('.giga-panel')?.toggleAttribute('data-working', pending);
       check.disabled = !selected[pageIndex]?.size;
       prompt.textContent = pages[pageIndex]?.prompt ?? '';
       connection.textContent = T(connected ? 'GigaChat подключён на этом устройстве.' : 'Подключите личный ключ, чтобы запросить объяснение у GigaChat.');

@@ -346,6 +346,8 @@ app.whenReady().then(async () => {
       extract.click();
       const activity = dlg.querySelector('.study-activity[role="status"]');
       const extracting = activity?.textContent === 'Extracting…' && !activity.hidden && extract.hidden;
+      const reading = dlg.querySelector('[data-read=reading]');
+      if (!reading || getComputedStyle(reading).animationName !== 'study-scan') throw new Error('Missing active material indicator');
       finishRead();
       await new Promise((resolve) => setTimeout(resolve, 30));
       const activityCleared = activity?.hidden && !extract.hidden;
@@ -367,9 +369,14 @@ app.whenReady().then(async () => {
       if (!send.disabled || consent.checked || calls.some(c => c.action)) throw new Error('Review must reset on edit');
       consent.click();
       send.click();
+      const working = dlg.querySelector('.giga-panel[data-working]');
+      const waiting = dlg.querySelector('.study-wait');
+      if (!working || waiting.hidden || getComputedStyle(working, '::before').animationName !== 'study-trace') throw new Error('Missing request animation');
       send.click();
       await new Promise(resolve => setTimeout(resolve, 10));
       const requests = calls.filter(c => c.action === 'study');
+      if (!waiting.hidden || working.hasAttribute('data-working') || getComputedStyle(dlg.querySelector('.study-answer')).animationName !== 'answer-land')
+        throw new Error('Request animation did not transition to an answer');
       if (requests.length !== 1 || requests[0].data.prompt !== edit.value || !requests[0].data.confirmed ||
           dlg.querySelector('.study-reply').textContent !== '<b>Ответ</b>' || dlg.querySelector('.study-reply b')) throw new Error('Bad study request or reply');
       buttons().find(b => b.textContent === 'Copy answer').click();
@@ -538,7 +545,10 @@ app.whenReady().then(async () => {
     const reduced = await win.webContents.executeJavaScript(`(async () => {
       document.querySelector('.study-section-action button').click();
       const dialog = document.querySelector('#study');
-      const opens = dialog.open && dialog.getAnimations().length === 0;
+      const opens = dialog.open && dialog.getAnimations({ subtree: true }).length === 0;
+      const row = dialog.querySelector('.study-row');
+      row.dataset.read = 'reading';
+      if (getComputedStyle(row).animationName !== 'none') throw new Error('Reduced motion must suppress scanning');
       const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
       dialog.close();
       await closed;

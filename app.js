@@ -1707,6 +1707,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     feedback.textContent = '';
     for (const row of rows) {
       row.result = null;
+      delete row.el.dataset.read;
       row.status.textContent = row.item.restricted ? T(Study.statuses.restricted) : '';
     }
     update();
@@ -1717,6 +1718,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
           if (status !== 'reading') finished++;
           const completion = active[index].item.completion;
           if (!completion?.manual && completion?.done === false && ['ok', 'recovered', 'chapter', 'scan', 'empty'].includes(status)) refreshAfter = true;
+          active[index].el.dataset.read = status;
           active[index].status.textContent = T(Study.statuses[status]);
           feedback.textContent = T('Проверено материалов: {0} из {1}', finished, active.length);
         },
@@ -1770,7 +1772,10 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   if (scope) scope.id = 'study-topic';
   const all = button('Выбрать все материалы', () => choose(items));
   const none = button('Снять выбор', () => choose([]));
-  const mode = select([['local', T('Создать промт')], ['giga', T('Выполнить в GigaChat')]], 'local', update);
+  const mode = select([['local', T('Создать промт')], ['giga', T('Выполнить в GigaChat')]], 'local', () => {
+    feedback.textContent = '';
+    update();
+  });
   mode.id = 'study-mode';
   mode.setAttribute('aria-labelledby', 'study-mode-label study-mode');
   // Dialog-local only. Never persist course text or include history in a request.
@@ -1792,12 +1797,17 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   function rememberAnswer(prompt, text, stats) {
     const number = history.childElementCount + 1;
     const status = h('span', { class: 'sub', role: 'status' });
+    const acknowledge = message => {
+      status.textContent = T(message);
+      if (!calm.matches) status.animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }],
+        { duration: 220, easing: 'ease-out' });
+    };
     const copyAnswer = button('Скопировать ответ', () => perform(async () => {
       await portal.studyCopy(text);
-      status.textContent = T('Ответ скопирован.');
+      acknowledge('Ответ скопирован.');
     }));
     const saveAnswer = button('Сохранить ответ .txt', () => perform(async () => {
-      if (await portal.saveData('GigaChat-' + number + '.txt', text)) status.textContent = T('Ответ сохранён.');
+      if (await portal.saveData('GigaChat-' + number + '.txt', text)) acknowledge('Ответ сохранён.');
     }));
     const entry = h('details', { class: 'giga-panel study-answer', open: '' },
       h('summary', {}, T('Ответ GigaChat') + ' #' + number + ' · ' + template.textContent),
@@ -1820,13 +1830,15 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const stop = button('Остановить запрос', () => {
     if (sending) portal.gigaChat('cancel').catch(() => {});
   });
+  const waiting = h('span', { class: 'study-wait', role: 'status', hidden: '' },
+    h('span', { 'aria-hidden': 'true' }, icon('sparkles')), T('Запрос к GigaChat…'));
   const send = button('Отправить в GigaChat', async () => {
     review();
     if (send.disabled || send.hidden) return;
     sending = true;
     consent.checked = false;
     const submitted = preview.value;
-    report.textContent = T('Запрос к GigaChat…');
+    report.textContent = '';
     review();
     const result = await portal.gigaChat('study', { prompt: submitted, confirmed: true }).catch(() => ({ error: 'network' }));
     sending = false;
@@ -1864,6 +1876,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
         : size.warning ? T('Большой промт может не поместиться в выбранном ИИ-сервисе.') : '',
     ].filter(Boolean).join(' · ');
     remote.hidden = !direct;
+    remote.toggleAttribute('data-working', sending);
     setup.disabled = busy;
     meter.hidden = !direct;
     meter.value = prompt.length;
@@ -1878,6 +1891,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     copy.hidden = save.hidden = chat.hidden = direct;
     copy.disabled = save.disabled = chat.disabled = busy || !prompt || prompt.length > limit || incomplete;
     stop.hidden = !sending;
+    waiting.hidden = !sending;
     send.hidden = !direct || sending;
     consent.disabled = busy || incomplete || !hasSource || !prompt.trim() || prompt.length > 24000;
     send.disabled = consent.disabled || !consent.checked;
@@ -1923,7 +1937,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       h('div', { class: 'study-field' }, h('span', { id: 'study-template-label' }, T('Шаблон задания')), template), customField,
       fallback, h('div', { class: 'study-field' }, h('span', { id: 'study-mode-label' }, T('Режим')), mode),
       h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), meter, info, feedback, remote, sessionAnswers),
-    h('div', { class: 'study-actions study-footer' }, copy, save, chat, send, stop));
+    h('div', { class: 'study-actions study-footer' }, copy, save, chat, send, waiting, stop));
   const background = () => { if (mobile && document.hidden) { run?.abort(); stop.click(); } };
   document.addEventListener('visibilitychange', background);
   dlg.addEventListener('close', async () => {
