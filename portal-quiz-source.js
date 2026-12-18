@@ -93,7 +93,16 @@
     return { ...page, oneBased: true, prompt: [instruction, copy.dataPrompt, page.question, ...rows, ...options].join('\n') };
   }
 
-  const api = { isAttempt, read, prepare };
+  // Moodle's fallback renderer can repeat the same message with no theme or error code.
+  function databaseError(document) {
+    if (!document.body || document.querySelector('#responseform, .que, input[type="password"], textarea')) return false;
+    const message = /^(?:(?:error reading from database|ошибка чтения из базы данных|ошибка чтения базы данных)[.!]?\s*)+$/i;
+    if (message.test(normalize(document.body.innerText))) return true;
+    return [...document.querySelectorAll('.errorbox, .errormessage, .alert-danger, [data-rel="fatalerror"]')]
+      .some(el => message.test(normalize(el.innerText)) || /\bdmlreadexception\b/i.test(el.innerText));
+  }
+
+  const api = { isAttempt, read, prepare, databaseError };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.UlPortalQuizSource = api;
 })();

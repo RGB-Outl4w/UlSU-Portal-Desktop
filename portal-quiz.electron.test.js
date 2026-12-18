@@ -23,6 +23,8 @@ const timer = setTimeout(() => { console.error('Quiz integration timed out'); ap
 
 app.whenReady().then(async () => {
   const reviews = [];
+  const recoveries = [];
+  const requests = [];
   let accent = '#ffe186';
   const windows = createPortalQuizWindows(ipcMain, async (action, args) => {
     if (action === 'status') return { connected: true };
@@ -33,7 +35,10 @@ app.whenReady().then(async () => {
       return { choices: [1], explanation: 'A primary key uniquely identifies a row.', tokens: 80 };
     }
     return {};
-  }, () => 'en', () => accent);
+  }, () => 'en', () => accent, async (_win, copy, target) => {
+    recoveries.push({ title: copy.databaseTitle, target });
+    return 'retry';
+  });
   const win = new BrowserWindow({
     show: false, width: 900, height: 760,
     webPreferences: { preload: windows.preload, contextIsolation: true, sandbox: true },
@@ -45,11 +50,15 @@ app.whenReady().then(async () => {
   const command = (method, params) => cdp.sendCommand(method, params);
   cdp.on('message', async (_event, method, params) => {
     if (method !== 'Fetch.requestPaused') return;
+    const request = params.request;
+    if (request.url.includes('/mod/quiz/')) requests.push([request.method, request.url, request.postData]);
+    const failed = request.url.includes('processattempt.php') || request.url.includes('fail=1');
     await command('Fetch.fulfillRequest', {
       requestId: params.requestId,
       responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
-      body: Buffer.from(fixture.replace(good, params.request.url.includes('page=1') ? matching
+      body: Buffer.from(failed ? '<div>Error reading from database</div>'.repeat(2)
+        : fixture.replace(good, params.request.url.includes('page=1') ? matching
         : params.request.url.includes('page=2') ? short : good)).toString('base64'),
     });
   });
@@ -233,6 +242,19 @@ app.whenReady().then(async () => {
     returnByValue: true,
   });
   assert.deepEqual(result.value, { radius: '10px', clip: 'padding-box', canScroll: true });
+  const overview = origin + '/mod/quiz/view.php?id=54';
+  await win.loadURL(overview + '&sesskey=discard');
+  requests.length = 0;
+  const post = origin + '/mod/quiz/processattempt.php?attempt=42&finishattempt=1';
+  await win.loadURL(post, { postData: [{ type: 'rawData', bytes: Buffer.from('answer=synthetic') }] });
+  await until(() => contents.getURL() === overview);
+  assert.deepEqual(requests.map(([method, url]) => [method, url]), [['POST', post], ['GET', overview]]);
+  assert.equal(requests[1][2], undefined);
+  assert.equal(recoveries.length, 1);
+  assert.equal(recoveries[0].target, overview);
+  await win.loadURL(attempt + '&cmid=invalid&fail=1&sesskey=private');
+  await until(() => contents.getURL() === origin + '/my/');
+  assert.equal(recoveries[1].target, origin + '/my/');
   win.destroy();
   console.log('Portal quiz Electron integration passed');
 }).catch((error) => { console.error(error); process.exitCode = 1; })

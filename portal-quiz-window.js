@@ -16,7 +16,19 @@ function launcherPalette(value) {
   return { accent, foreground: 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05 ? '#fff' : '#000' };
 }
 
-function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => undefined) {
+const portal = 'https://portal.ulsu.ru';
+
+function quizOverview(value, previous) {
+  const url = new URL(value);
+  if (url.origin !== portal || url.username || url.password ||
+      !/^\/mod\/quiz\/(view|attempt|startattempt|processattempt|summary|review)\.php$/.test(url.pathname)) return null;
+  const view = url.pathname.endsWith('/view.php');
+  const ids = url.searchParams.getAll(view ? 'id' : 'cmid');
+  if (ids.length === 1 && /^[1-9]\d{0,14}$/.test(ids[0])) return portal + '/mod/quiz/view.php?id=' + ids[0];
+  return !view && !ids.length && previous ? previous : portal + '/my/';
+}
+
+function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => undefined, recover) {
   const windows = new Map();
   const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
   const source = read('portal-quiz-source.js');
@@ -92,13 +104,27 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
     };
     contents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) invalidate(); });
     contents.once('destroyed', () => { invalidate(); windows.delete(id); });
-    contents.on('did-finish-load', () => {
+    contents.on('did-finish-load', async () => {
       const url = contents.getURL();
-      if (!isAttempt(url)) {
-        owner.openAttempt = null;
-        return;
-      }
+      if (!isAttempt(url)) owner.openAttempt = null;
+      const generation = owner.generation;
       const copy = text[getLang() === 'en' ? 'en' : 'ru'];
+      const overview = owner.overview = quizOverview(url, owner.overview);
+      if (overview && recover) {
+        const code = `(() => { const module = { exports: {} };\n${source}\nreturn module.exports.databaseError(document); })()`;
+        const failed = await contents.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => false);
+        const stale = () => contents.isDestroyed() || generation !== owner.generation || contents.getURL() !== url;
+        if (stale()) return;
+        if (failed) {
+          const action = await recover(win, copy, overview).catch(() => null);
+          if (stale()) return;
+          // A fresh GET only. Never reload a POST or revisit an attempt action.
+          if (action === 'retry') win.loadURL(overview).catch(() => {});
+          if (action === 'close') win.close();
+          return;
+        }
+      }
+      if (!isAttempt(url)) return;
       const palette = launcherPalette(getAccent());
       const open = owner.openAttempt === new URL(url).searchParams.get('attempt');
       const code = `(() => {

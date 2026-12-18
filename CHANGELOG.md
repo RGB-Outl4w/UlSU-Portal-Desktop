@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 1.3.3 — Unreleased / В разработке
+
+**English**
+- If Moodle reports a database read error during a quiz, Retry opens the quiz overview or dashboard without resending answers or starting an attempt. Check the timer and continue the existing attempt if available.
+- Notification checks now keep the current session when Moodle reports a database read error.
+
+**Русский**
+- При ошибке чтения базы данных Moodle кнопка «Повторить» откроет страницу теста или личный кабинет без повторной отправки ответов и без начала новой попытки. Проверьте таймер и по возможности продолжите текущую попытку.
+- При ошибке чтения базы данных во время проверки уведомлений приложение сохраняет текущий сеанс.
+
 ## 1.3.2 — 2026-12-14
 
 **English**

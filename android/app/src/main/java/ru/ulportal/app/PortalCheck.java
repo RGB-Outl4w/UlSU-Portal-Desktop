@@ -136,6 +136,7 @@ public class PortalCheck {
             JSONObject ex = err.optJSONObject("exception");
             String code = ex != null ? ex.optString("errorcode") : err.optString("errorcode");
             if ("sitemaintenance".equals(code)) return state(ctx, "maintenance", alertGeneration);
+            if ("dmlreadexception".equals(code)) throw new IOException("Portal database unavailable");
             if (attempt == 1) return state(ctx, "expired", alertGeneration);
             sesskey = null; // stale sesskey or session: look at /my/ once
         }
