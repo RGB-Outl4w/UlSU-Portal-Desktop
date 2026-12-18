@@ -1,8 +1,8 @@
 # Privacy Policy
 
-**ULSU Portal Desktop** · Applies to version 1.3.0 · [Русская версия](PRIVACY.ru.md)
+**ULSU Portal Desktop** · Applies to version 1.3.3 · [Русская версия](PRIVACY.ru.md)
 
-The app keeps its portal cache on your device. It connects to portal.ulsu.ru, to sites you choose to open, and to GitHub and the developer's public notice board for optional updates and announcements. If you connect a personal GigaChat key and ask for quiz help, the app sends the previewed prompt directly to Sber. The developer receives the problem reports you choose to send and the automatic error reports you choose to enable.
+The app keeps its portal cache on your device. It connects to portal.ulsu.ru, to sites you choose to open, and to GitHub and the developer's public notice board for optional updates and announcements. If you connect a personal GigaChat key and request quiz or study help, the app sends the previewed prompt directly to Sber. The developer receives the problem reports you choose to send and the automatic error reports you choose to enable.
 
 ## Who is responsible
 
@@ -34,12 +34,14 @@ The app data folder is `%APPDATA%\ulportal` on Windows and `~/Library/Applicatio
 - **Developer announcements (Supabase).** At start, every hour, and when you come back to the app (at most every 15 minutes) the app reads the list of current notices (for example "the portal changed, please update") from the developer's Supabase project (supabase.co, EU region). This is a plain read. It sends no personal data, no portal data and no identifier. The app filters the list by version and platform on your device. Like any web request it reveals your IP address to Supabase, whose own policy applies. **Settings → Developer announcements → Don't check** turns it off.
 - **Problem reports (Supabase), only when you send one.** **About → Report a problem** sends the text you write to the developer's Supabase project. With **Attach technical details** ticked (you see exactly what is sent before sending) it adds the app version, platform, operating system version and the app's recent error messages, with file paths cut down to file names so they don't show your user name. No account, name, portal data or identifier is attached. Please don't type personal data into the report. Reports can't be read back by the app or anyone else, can't be answered, and are deleted automatically after 90 days at the latest.
 - **Automatic error reports, off unless you switch them on.** **Settings → Error reports → Send** makes the app send its own error messages the same way (version, platform, operating system, message, file names only), at most 5 a day.
-- **GigaChat, when you request it.** The quiz assistant can send the previewed question and any choices to GigaChat with your personal API connection. See [Quiz assistant and optional GigaChat connection](#quiz-assistant-and-optional-gigachat-connection).
+- **GigaChat, when you request it.** The assistants can send the reviewed study prompt or the previewed question and any choices to GigaChat with your personal API connection. See [Quiz assistant and optional GigaChat connection](#quiz-assistant-and-optional-gigachat-connection).
 - **Nothing else.** No analytics, tracking, telemetry or advertising.
 
 ## AI Study Assistant
 
-The assistant fetches selected course materials with your existing portal session and extracts their text on your device. It keeps extracted text and prompts in memory while the dialog is open. Copy writes to the system clipboard, and TXT export writes a file you choose to save. **Copy and open ChatGPT** writes to the clipboard and opens the site in your browser. You decide whether to paste or send the prompt. The app sends no extracted material or prompt to ChatGPT, Supabase, or another service.
+The assistant fetches selected course materials with your existing portal session and extracts their text on your device. It keeps extracted text and prompts in memory while the dialog is open. Copy writes to the system clipboard, and TXT export writes a file you choose to save. **Copy and open ChatGPT** writes to the clipboard and opens the site in your browser. You decide whether to paste or send the prompt. The app does not upload this text to ChatGPT or Supabase.
+
+**Run with GigaChat** is optional. Only after confirmation and **Send to GigaChat** does the app send the entire edited preview directly to Sber using your own API account. It omits course, topic and file titles from the generated headings and sends no file attachments. Names and other identifiers may still appear in the text. Local checks block some recognizable credentials, contact details and portal links. Review every excerpt and share only authorized material without personal or confidential data. The app keeps the reply in memory while the dialog is open. Sber processes sent text under its [individual API agreement](https://developers.sber.ru/docs/ru/policies/gigachat-agreement/individuals).
 
 ## Quiz assistant and optional GigaChat connection
 

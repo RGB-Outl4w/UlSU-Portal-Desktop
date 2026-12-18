@@ -16,6 +16,7 @@
     disconnected: 'Сначала подключите GigaChat.',
     cancelled: 'Запрос остановлен.',
   };
+  window.gigaErrorText = result => T(errors[result.error] || errors.network, result.status);
   const call = (action, data) => portal.gigaChat(action, data).catch(() => ({ error: 'network' }));
 
   practice.addEventListener('click', () => open());

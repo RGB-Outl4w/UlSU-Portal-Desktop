@@ -91,7 +91,9 @@ Requires [Node.js](https://nodejs.org) 22.13 or newer.
 
 ### AI Study Assistant
 
-In **Courses**, open **AI Study Assistant** from a course, section, material row or reader. Select the whole section, a topic group, or individual materials. Extract text, choose a template or enter your own instructions, then review the prompt and its estimated size. You can copy it, save a UTF-8 TXT file, or copy it and open ChatGPT to paste it yourself. The assistant creates prompts. The AI service produces answers only after you choose to share a prompt.
+In **Courses**, open **AI Study Assistant** from a course, section, material row or reader. Select the whole section, a topic group, or individual materials. Extract text, choose a template or enter your own instructions, then review the prompt and its estimated size. You can copy it, save a UTF-8 TXT file, or copy it and open ChatGPT to paste it yourself. **Create a prompt** is the default. If extraction fails, paste the relevant passage in the fallback field. Check any PDF recovery warning against the original.
+
+With a personal key, choose **Run with GigaChat**. Review the entire editable preview, remove personal or confidential details, confirm you have permission to share it, then choose **Send to GigaChat**. Changing the template or selection rebuilds the preview and resets confirmation. Each send uses your own quota for one turn, with up to 24,000 input characters and 1,024 output tokens. An interactive template starts with the first question. You can shorten a long prompt or keep it local. Stopping a request cannot undo transmission or guarantee a token refund.
 
 The app reads Moodle pages and printable books, section descriptions and labels, selectable PDF text, DOCX and PPTX. Prompts assign IDs to readable sources for citation and list any selected materials that were skipped or only partly read. Scanned PDFs, videos, and legacy DOC/PPT need a separate text source. The portal may mark fetched material as viewed. Extraction uses the current session and takes place on your device. Closing the dialog clears the extracted text, and sending a prompt to any external service is your choice.
 
@@ -127,7 +129,7 @@ Enable either in Settings. Reminders cover actionable deadlines in the next 24 h
 
 ## Privacy
 
-The app keeps its portal cache on your device. Settings control update checks, developer announcements, and automatic error reports. You can also send a problem report from About. If you connect a personal GigaChat key and ask for quiz help, the app sends the previewed prompt directly to Sber. Moodle handles your selections and typed answers. See the [Privacy Policy](PRIVACY.md) for what each service receives.
+The app keeps its portal cache on your device. Settings control update checks, developer announcements, and automatic error reports. You can also send a problem report from About. If you connect a personal GigaChat key and request quiz or study help, the app sends the previewed prompt directly to Sber. Moodle handles your selections and typed answers. See the [Privacy Policy](PRIVACY.md) for what each service receives.
 
 ## Disclaimer
 

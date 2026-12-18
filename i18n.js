@@ -2,6 +2,19 @@
 // {0}, {1} are placeholders. Plural entries: Russian 'one|few|many' -> English 'one|other'.
 // Portal content (course names, teachers, messages) is not translated.
 const EN = {
+  'Режим': 'Mode',
+  'Создать промт': 'Create a prompt',
+  'Выполнить в GigaChat': 'Run with GigaChat',
+  'Материал {0}': 'Material {0}',
+  'PDF прочитан с ошибками. Проверьте полноту текста.': 'PDF recovered with errors. Check for missing text.',
+  'Не удалось извлечь текст? Вставьте нужный фрагмент вручную.': 'Extraction failed? Paste the relevant passage here.',
+  'Вставленный текст': 'Pasted text',
+  'Сбер получит весь текст предпросмотра. Отредактируйте его перед отправкой. Используются ваши токены. Подключение — в настройках GigaChat.': 'Sber will receive the entire preview. Edit it before sending. Your tokens will be used. Connect in GigaChat settings.',
+  'Я удалил персональные и конфиденциальные данные и могу передать этот текст Сберу.': 'I removed personal and confidential data and have permission to share this text with Sber.',
+  'Отправить в GigaChat': 'Send to GigaChat',
+  'Удалите контакты, ссылки на портал и данные для входа из предпросмотра.': 'Remove contact details, portal links and credentials from the preview.',
+  'GigaChat не вернул текст.': 'GigaChat returned no text.',
+  '{0} из 24 000 символов. Сократите текст, если он длиннее.': '{0} of 24,000 characters. Shorten longer prompts before sending.',
   'Тренировочный тест': 'Practice quiz',
   'Настройка GigaChat': 'GigaChat setup',
   'Необязательные подсказки к тестам. Нужен личный ключ API.': 'Optional quiz suggestions. Requires a personal API key.',

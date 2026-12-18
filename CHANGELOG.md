@@ -3,10 +3,12 @@
 ## 1.3.3 — Unreleased / В разработке
 
 **English**
+- Study Assistant can recover text from some damaged PDFs, read plain text and accept pasted excerpts after extraction failures. You can review, edit and explicitly send a study prompt to your personal GigaChat account.
 - If Moodle reports a database read error during a quiz, Retry opens the quiz overview or dashboard without resending answers or starting an attempt. Check the timer and continue the existing attempt if available.
 - Notification checks now keep the current session when Moodle reports a database read error.
 
 **Русский**
+- ИИ-помощник читает обычный текст, восстанавливает текст некоторых повреждённых PDF и позволяет вставить фрагмент вручную при ошибке извлечения. Учебный промт можно проверить, отредактировать и отправить в GigaChat с личным ключом.
 - При ошибке чтения базы данных Moodle кнопка «Повторить» откроет страницу теста или личный кабинет без повторной отправки ответов и без начала новой попытки. Проверьте таймер и по возможности продолжите текущую попытку.
 - При ошибке чтения базы данных во время проверки уведомлений приложение сохраняет текущий сеанс.
 
