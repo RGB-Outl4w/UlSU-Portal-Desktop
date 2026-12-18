@@ -6,7 +6,7 @@ final class QuizRecovery {
     private static final String PORTAL = "https://portal.ulsu.ru";
 
     // Construct a read-only destination. Never forward a form URL, session key or attempt action.
-    static String overview(String value, String previous) {
+    static String overview(String value) {
         URI url;
         try { url = URI.create(value); }
         catch (IllegalArgumentException invalid) { return null; }
@@ -24,6 +24,6 @@ final class QuizRecovery {
             }
         }
         if (id != null && id.matches("[1-9][0-9]{0,14}")) return PORTAL + "/mod/quiz/view.php?id=" + id;
-        return !view && id == null && previous != null ? previous : PORTAL + "/my/";
+        return PORTAL + "/my/";
     }
 }

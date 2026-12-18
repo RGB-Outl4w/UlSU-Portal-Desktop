@@ -18,7 +18,7 @@ const EN = {
   'Не удалось извлечь текст? Вставьте нужный фрагмент вручную.': 'Extraction failed? Paste the relevant passage here.',
   'Вставленный текст': 'Pasted text',
   'Сбер получит весь текст предпросмотра. Отредактируйте его перед отправкой. Используются ваши токены. Подключение — в настройках GigaChat.': 'Sber will receive the entire preview. Edit it before sending. Your tokens will be used. Connect in GigaChat settings.',
-  'Я удалил персональные и конфиденциальные данные и могу передать этот текст Сберу.': 'I removed personal and confidential data and have permission to share this text with Sber.',
+  'Я удалил персональные и конфиденциальные данные и имею право передать этот текст Сберу.': 'I removed personal and confidential data and have permission to share this text with Sber.',
   'Отправить в GigaChat': 'Send to GigaChat',
   'Удалите контакты, ссылки на портал и данные для входа из предпросмотра.': 'Remove contact details, portal links and credentials from the preview.',
   'GigaChat не вернул текст.': 'GigaChat returned no text.',

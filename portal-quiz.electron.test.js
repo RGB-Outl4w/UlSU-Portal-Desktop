@@ -245,14 +245,14 @@ app.whenReady().then(async () => {
   const overview = origin + '/mod/quiz/view.php?id=54';
   await win.loadURL(overview + '&sesskey=discard');
   requests.length = 0;
-  const post = origin + '/mod/quiz/processattempt.php?attempt=42&finishattempt=1';
+  const post = origin + '/mod/quiz/processattempt.php?cmid=54&attempt=42&finishattempt=1';
   await win.loadURL(post, { postData: [{ type: 'rawData', bytes: Buffer.from('answer=synthetic') }] });
   await until(() => contents.getURL() === overview);
   assert.deepEqual(requests.map(([method, url]) => [method, url]), [['POST', post], ['GET', overview]]);
   assert.equal(requests[1][2], undefined);
   assert.equal(recoveries.length, 1);
   assert.equal(recoveries[0].target, overview);
-  await win.loadURL(attempt + '&cmid=invalid&fail=1&sesskey=private');
+  await win.loadURL(attempt + '&fail=1&sesskey=private');
   await until(() => contents.getURL() === origin + '/my/');
   assert.equal(recoveries[1].target, origin + '/my/');
   win.destroy();

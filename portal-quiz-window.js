@@ -18,7 +18,7 @@ function launcherPalette(value) {
 
 const portal = 'https://portal.ulsu.ru';
 
-function quizOverview(value, previous) {
+function quizOverview(value) {
   if (!URL.canParse(value)) return null;
   const url = new URL(value);
   if (url.origin !== portal || url.username || url.password ||
@@ -26,7 +26,7 @@ function quizOverview(value, previous) {
   const view = url.pathname.endsWith('/view.php');
   const ids = url.searchParams.getAll(view ? 'id' : 'cmid');
   if (ids.length === 1 && /^[1-9]\d{0,14}$/.test(ids[0])) return portal + '/mod/quiz/view.php?id=' + ids[0];
-  return !view && !ids.length && previous ? previous : portal + '/my/';
+  return portal + '/my/';
 }
 
 function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => undefined, recover) {
@@ -110,10 +110,11 @@ function createPortalQuizWindows(ipcMain, gigaChat, getLang, getAccent = () => u
       if (!isAttempt(url)) owner.openAttempt = null;
       const generation = owner.generation;
       const copy = text[getLang() === 'en' ? 'en' : 'ru'];
-      const overview = owner.overview = quizOverview(url, owner.overview);
+      const overview = quizOverview(url);
       if (overview && recover) {
         const code = `(() => { const module = { exports: {} };\n${source}\nreturn module.exports.databaseError(document); })()`;
-        const failed = await contents.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => false);
+        const failed = await contents.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => null);
+        if (typeof failed !== "boolean") return;
         const stale = () => contents.isDestroyed() || generation !== owner.generation || contents.getURL() !== url;
         if (stale()) return;
         if (failed) {

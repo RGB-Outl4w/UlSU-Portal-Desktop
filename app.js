@@ -1824,7 +1824,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const report = h('p', { class: 'sub', role: 'status' });
   const remote = h('div', { class: 'giga-panel', hidden: '' },
     h('p', {}, T('Сбер получит весь текст предпросмотра. Отредактируйте его перед отправкой. Используются ваши токены. Подключение — в настройках GigaChat.')),
-    h('label', { class: 'study-row' }, consent, T('Я удалил персональные и конфиденциальные данные и могу передать этот текст Сберу.')),
+    h('label', { class: 'study-row' }, consent, T('Я удалил персональные и конфиденциальные данные и имею право передать этот текст Сберу.')),
     h('div', { class: 'study-actions' }, setup, report));
   let sending = false;
   const stop = button('Остановить запрос', () => {

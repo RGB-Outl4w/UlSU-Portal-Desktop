@@ -53,7 +53,6 @@ final class PortalQuizOverlay {
     private final int accent;
     private final String reader;
     private final String errorCheck;
-    private String overview;
     private boolean checked;
     private int generation;
     private AlertDialog dialog;
@@ -182,12 +181,13 @@ final class PortalQuizOverlay {
     void pageFinished(String url, Runnable close) {
         if (checked || url == null || !url.equals(web.getUrl())) return;
         checked = true;
-        overview = QuizRecovery.overview(url, overview);
+        String overview = QuizRecovery.overview(url);
         if (overview == null) return;
         int start = generation;
         String target = overview;
         web.evaluateJavascript(errorCheck, value -> {
             if (start != generation || !url.equals(web.getUrl()) || activity.isFinishing()) return;
+            if (!"true".equals(value) && !"false".equals(value)) return;
             if (!"true".equals(value)) {
                 if (attempt(url)) toggle.setVisibility(View.VISIBLE);
                 return;

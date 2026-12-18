@@ -9,16 +9,16 @@ public class QuizRecoveryTest {
 
     @Test public void onlyOverviewOrDashboardSurvives() {
         String view = QUIZ + "view.php?id=54";
-        assertEquals(view, QuizRecovery.overview(view + "&sesskey=discard", null));
-        assertEquals(view, QuizRecovery.overview(QUIZ + "processattempt.php?finishattempt=1", view));
-        assertEquals(view, QuizRecovery.overview(QUIZ + "startattempt.php?cmid=54&attempt=9", null));
+        assertEquals(view, QuizRecovery.overview(view + "&sesskey=discard"));
+        assertEquals(BASE + "/my/", QuizRecovery.overview(QUIZ + "processattempt.php?finishattempt=1"));
+        assertEquals(view, QuizRecovery.overview(QUIZ + "startattempt.php?cmid=54&attempt=9"));
         for (String query : new String[]{"attempt=3", "cmid=5&cmid=6", "cmid=1%26finishattempt=1"}) {
-            assertEquals(BASE + "/my/", QuizRecovery.overview(QUIZ + "attempt.php?" + query, null));
+            assertEquals(BASE + "/my/", QuizRecovery.overview(QUIZ + "attempt.php?" + query));
         }
     }
 
     @Test public void rejectsForeignAndUnrelatedPages() {
-        assertNull(QuizRecovery.overview("https://portal.ulsu.ru.evil.example/mod/quiz/view.php?id=54", null));
-        assertNull(QuizRecovery.overview(BASE + "/login/index.php", null));
+        assertNull(QuizRecovery.overview("https://portal.ulsu.ru.evil.example/mod/quiz/view.php?id=54"));
+        assertNull(QuizRecovery.overview(BASE + "/login/index.php"));
     }
 }
