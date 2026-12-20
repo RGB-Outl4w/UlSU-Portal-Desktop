@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob: https://portal.ulsu.ru; frame-src blob:; media-src blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://imuxokzoaqwywweegxzw.supabase.co">
   <title>УлГУ · Портал студента</title>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="liquid-glass.css">
 </head>
 <body>
   <!-- Icon sprite (Lucide-style strokes); used via <svg class="i"><use href="#i-…"/></svg> -->
@@ -81,6 +82,7 @@
   <!-- phones only (app.css): main tabs, and Ещё opens the sidebar as a bottom sheet -->
   <div id="side-backdrop"></div>
   <nav id="tabbar">
+    <span class="ind" aria-hidden="true"></span>
     <button data-view="today"><svg class="i"><use href="#i-today"/></svg><span>Сегодня</span></button>
     <button data-view="schedule"><svg class="i"><use href="#i-schedule"/></svg><span>Расписание</span></button>
     <button data-view="courses"><svg class="i"><use href="#i-courses"/></svg><span>Курсы</span></button>
@@ -173,6 +175,12 @@
       <p class="sub" id="gigachat-settings-hint">Необязательные подсказки к тестам. Нужен личный ключ API.</p>
     </div>
     <hr>
+    <h3 id="style-title">Стиль интерфейса</h3>
+    <div id="styles" role="group" aria-labelledby="style-title">
+      <button data-style="classic"><span aria-hidden="true"></span>Классический</button>
+      <button data-style="glass"><span aria-hidden="true"></span>Liquid Glass</button>
+    </div>
+    <label id="glass-opacity" hidden><input type="checkbox">Уменьшить прозрачность</label>
     <h3>Тема</h3>
     <div class="seg" id="theme-seg">
       <span class="ind"></span>
@@ -230,6 +238,7 @@
   <script src="parse.js"></script>
   <script src="study-source.js"></script>
   <script src="study.js"></script>
+  <script src="liquid-glass.js"></script>
   <script src="app.js"></script>
   <script src="practice-quiz.js"></script>
 </body>

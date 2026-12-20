@@ -1,0 +1,241 @@
+/* The two samples follow the selected accent even while Classic is active. */
+#styles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#styles button {
+  padding: 4px 4px 6px; border-radius: 14px; font-size: 13px; font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line); background: var(--side-hover);
+}
+#styles button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+#styles span {
+  display: block; position: relative; height: 48px; margin-bottom: 5px;
+  overflow: hidden; border-radius: 10px; background: var(--accent-soft);
+}
+#styles span::before, #styles span::after { content: ""; position: absolute; }
+#styles span::before { inset: 7px 8px 7px 30%; border-radius: 5px; background: var(--card); }
+#styles span::after { inset: 10px 12px auto 34%; height: 12px; background: var(--accent-base); border-radius: 4px; }
+#styles [data-style=glass] span {
+  background: radial-gradient(ellipse at 82% 105%, #fff, transparent 56%),
+    linear-gradient(140deg, var(--accent-base) 20%, var(--accent) 47%, #fff 50%, var(--accent-base) 64%);
+}
+#styles [data-style=glass] span::before, #styles [data-style=glass] span::after {
+  border-radius: 14px; background: #ffffff42; backdrop-filter: blur(4px);
+  box-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px #ffffffad, 0 3px 6px #0002;
+}
+#styles [data-style=glass] span::after { inset: 7px 74% 7px 7px; }
+#glass-opacity { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; cursor: pointer; }
+#glass-opacity input { margin: 0; width: 17px; height: 17px; accent-color: var(--accent-base); }
+#tabbar .ind { display: none; }
+
+/* Material tokens. Existing status, subject and grade colours keep their meaning. */
+:root[data-glass] {
+  --r-sm: 10px; --r: 15px; --r-lg: 23px;
+  --paper: #f5f8ff; --ink: #17213d; --muted: #43516a;
+  --wash: color-mix(in oklab, var(--accent-base) 30%, var(--paper));
+  --accent: color-mix(in oklab, var(--accent-base) 82%, #13182b);
+  --layer: #ffffff36; --card: #ffffff9e; --card-hover: #ffffffcf;
+  --line: #2536601c; --side-hover: #ffffff54; --sk: #20325c10;
+  --edge: #fffffff2; --rim: #ffffff8a; --glow: #ffffff66;
+  --panel: color-mix(in srgb, var(--paper) 83%, transparent);
+  --bevel: inset 0 1px 1px var(--edge), inset 1px 0 1px var(--rim), inset 0 -1px 1px var(--rim);
+  --shade: color-mix(in srgb, var(--ink) 13%, transparent);
+  --shadow: var(--bevel), 0 6px 20px -9px var(--shade), 0 1px 3px #1018300c;
+  --shadow-lift: var(--bevel), 0 14px 28px -8px var(--shade), 0 2px 6px #10183014;
+  --spring: cubic-bezier(.22, 1.32, .44, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-glass] {
+    --paper: #101320; --ink: #000; --muted: #bdc8dc; --text: #f5f7ff;
+    --accent: color-mix(in oklab, var(--accent-base) 45%, white);
+    --on-accent: #111629;
+    --layer: #0c102348; --card: #222939a6; --card-hover: #374155c9;
+    --line: #e4ecff21; --side-hover: #ffffff10; --sk: #ffffff14;
+    --edge: #ffffff54; --rim: #ffffff1a; --glow: #ffffff19; --shade: #0005;
+  }
+}
+:root[data-glass=solid] {
+  --layer: var(--paper); --card: color-mix(in oklab, var(--paper) 95%, var(--accent));
+  --card-hover: color-mix(in oklab, var(--paper) 90%, var(--accent));
+  --panel: var(--paper); --wash: var(--paper);
+}
+
+/* A continuous accent wash behind the panes. */
+[data-glass] body {
+  background: linear-gradient(135deg, var(--wash), var(--paper) 54%, var(--wash));
+}
+[data-glass] #side::before { display: none; }
+[data-glass] .brand b { color: var(--accent); }
+@media (min-width: 760px) {
+  [data-glass] #side {
+    margin: 8px; width: calc(var(--side-w) - 16px); padding-inline: 5px;
+    background: var(--layer); border-radius: 26px; box-shadow: var(--shadow);
+  }
+  [data-glass] #side :is(#nav button, .side-btn) { padding-inline: 9px; }
+  [data-glass] main {
+    margin: 44px 10px 10px 2px; border-radius: 26px; box-shadow: var(--shadow); border: 0;
+  }
+}
+[data-glass] :is(#nav button, .side-btn, .ind, .seg, .seg button, .tool-btn, .btn, .chip-btn, .icon-btn, .select, input[type=search], .send) {
+  border-radius: 999px;
+}
+[data-glass] :is(#nav, #tabbar, .seg) .ind {
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--rim);
+  background: linear-gradient(165deg, var(--glow), transparent 66%), var(--card);
+  transition-timing-function: var(--spring);
+  pointer-events: none;
+}
+[data-glass] :is(#nav, #tabbar) .ind {
+  background: radial-gradient(80px 42px at 18% 0, var(--glow), transparent),
+    color-mix(in srgb, var(--accent) 17%, var(--card));
+}
+[data-glass] #nav .ind::before { display: none; }
+[data-glass] .seg {
+  background: var(--sk); box-shadow: inset 0 1px 3px var(--shade), 0 1px 1px var(--rim);
+}
+[data-glass] .seg button.active { color: var(--accent); }
+[data-glass] .pair.past { opacity: .76; }
+/* Keep the static top edge and animate only the pointer reflection. */
+@property --light {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+[data-glass] :is(.card, .tool-btn, .chip-btn, .icon-btn, .btn, .hero, .seg, #nav, .bubble, .send, .act, .tile-move, .tile-x, .tile-size) {
+  --shine-x: 0px; --shine-y: 0px;
+  --shine: radial-gradient(96px 62px at var(--shine-x) var(--shine-y),
+    color-mix(in srgb, var(--glow) calc(100% * var(--light)), transparent), transparent);
+  --sheen: radial-gradient(185px 85px at 16% -34px, var(--glow), transparent);
+}
+[data-glass] :is(#nav, .seg) { background-image: var(--shine); }
+[data-glass] .card {
+  background-image: var(--shine), var(--sheen), linear-gradient(135deg, var(--side-hover), transparent 52%);
+}
+[data-glass] :is(.tool-btn, .chip-btn, .icon-btn) {
+  background: var(--shine), var(--sheen), var(--card); box-shadow: var(--shadow);
+}
+[data-glass] :is(.field input, textarea, .box-input, .select, input[type=search]):not(:focus, #pq) {
+  box-shadow: inset 0 2px 4px var(--sk), 0 1px 1px var(--rim);
+}
+[data-glass] select option { background: var(--paper); color: var(--text); }
+[data-glass] :is(.btn, .chip, .bar i, .hero-btn, .count),
+[data-glass] #accents button:not(.active) {
+  background-image: linear-gradient(170deg, #ffffff35, transparent 48%, #0000000c);
+  box-shadow: inset 0 1px 1px #ffffffb3, inset 0 -1px 1px #ffffff42, 0 3px 8px var(--shade);
+}
+[data-glass] .btn { background-image: var(--shine), linear-gradient(#fff2, transparent); }
+[data-glass] :is(.pill, .badge, .mark, .stat, .grade:not(.none), .week-num, .file-ico, .day-sep, .bubble:not(.mine), .practice-options label, .cal-cell.sel, .inbox-item.sel) {
+  box-shadow: var(--bevel);
+}
+[data-glass] :is(#net-banner, #news) { border-radius: var(--r); margin: 6px 12px; box-shadow: var(--bevel); }
+[data-glass] .avatar { background: linear-gradient(145deg, var(--accent-base), color-mix(in oklab, var(--accent-base), #141827)); box-shadow: var(--shadow); }
+[data-glass] ::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--accent) 27%, transparent); }
+
+/* Leave the curved ends clear even at the extremes of the scroll range. */
+[data-glass] .tile > .card::-webkit-scrollbar-track:vertical { margin-block: 18px; }
+[data-glass] .tile > .card::-webkit-scrollbar-track:horizontal { margin-inline: 18px; }
+[data-glass] .dash-grid.editing .tile {
+  outline: 1px solid var(--rim); outline-offset: 3px; border-radius: 18px;
+  background: var(--side-hover); box-shadow: var(--shadow);
+}
+[data-glass] .dash-grid.editing .tile.dragging { outline-color: var(--accent); box-shadow: var(--shadow-lift); }
+[data-glass] :is(.tile-move, .tile-x, .tile-size, .send, .bubble.mine),
+[data-glass] main:has(.dash-grid.editing) #tools .btn {
+  background: var(--shine), var(--sheen), linear-gradient(160deg, var(--glow), transparent 55%, var(--accent-soft)),
+    color-mix(in srgb, var(--accent) 19%, var(--card));
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--rim);
+  color: var(--text);
+}
+[data-glass] .tile-move { cursor: grab; padding-inline: 13px; }
+[data-glass] .dragging .tile-move { cursor: grabbing; }
+[data-glass] .tile-size {
+  display: grid; place-items: center; background-color: var(--panel); color: var(--accent);
+}
+[data-glass] .tile-size::after {
+  content: ""; width: 10px; height: 8px; border-block: 2px solid currentColor; rotate: -45deg;
+}
+[data-glass] .tile-x:hover { color: var(--danger); }
+
+/* Inset course artwork so the rim wraps around the entire cover. */
+[data-glass] :is(.course, .course-hero) {
+  background-image: var(--shine), var(--sheen), linear-gradient(155deg, var(--glow), transparent 55%, var(--accent-soft));
+  box-shadow: var(--shadow), inset 0 -1px 2px var(--rim);
+}
+[data-glass] .course.lift:hover { box-shadow: var(--shadow-lift), inset 0 -1px 2px var(--rim); }
+[data-glass] :is(.course, .course-hero) .img {
+  position: relative; margin: 7px; border-radius: 17px; overflow: hidden;
+  box-shadow: inset 0 1px 2px #fffa, inset 0 -3px 8px #10183021, 0 2px 6px var(--shade);
+}
+[data-glass] .course .img { margin-bottom: 0; flex-shrink: 0; }
+[data-glass] .course .body { background: none; }
+[data-glass] .course:hover .img { transform: scale(1.015); }
+[data-glass] :is(.course, .course-hero) .img::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: var(--shine), linear-gradient(160deg, #fff4, transparent 56%, #1018301a);
+}
+[data-glass] :is(.course, .course-hero) .fav {
+  z-index: 1; background: #10183075; box-shadow: var(--bevel); backdrop-filter: blur(12px);
+}
+[data-glass] .hero-actions .fav:not(.on) { background: var(--card); }
+[data-glass] .course .bar { box-shadow: inset 0 1px 3px var(--shade), 0 1px 1px var(--rim); }
+[data-glass] .acts { gap: 7px; padding: 2px 10px 10px; }
+[data-glass] :is(.act, .mat, .bubble:not(.mine)) {
+  background: var(--shine), var(--sheen), linear-gradient(150deg, var(--accent-soft), transparent 65%), var(--card);
+  box-shadow: var(--shadow); border-radius: 17px;
+}
+[data-glass] .act { padding: 12px; }
+[data-glass] :is(.act-icon, .mat img) {
+  padding: 5px; width: 34px; height: 34px; background: var(--card); border-radius: 11px; box-shadow: var(--bevel);
+}
+[data-glass] :is(.check, .mat-done) { border-radius: 50%; box-shadow: var(--bevel); }
+[data-glass] :is(.check.done, .check.fail, .mat-done) { background-image: linear-gradient(#fff4, transparent); }
+
+[data-glass] .bubble.mine { border-radius: 19px 19px 7px 19px; }
+[data-glass] .bubble:not(.mine) { border-bottom-left-radius: 7px; }
+[data-glass] .bubble small { opacity: .8; }
+[data-glass] .send { color: var(--accent); }
+[data-glass] .composer { background: linear-gradient(180deg, transparent, var(--accent-soft)); }
+
+[data-glass] .hero {
+  --glow: #ffffff2b;
+  background: var(--shine), var(--sheen), linear-gradient(175deg, #fff2, transparent 46%, #0001),
+    linear-gradient(118deg, color-mix(in oklab, var(--accent-base) 62%, #10172b), var(--accent-base));
+  box-shadow: inset 0 1px 2px #fffd, inset 0 -1px 2px #fff5, 0 14px 28px -16px var(--accent-base);
+}
+[data-glass] .hero::before, [data-glass] .hero::after { content: none; }
+[data-glass] .hero .hero-btn { position: absolute; background-color: #121b4059; }
+@container (max-width: 620px) {
+  [data-glass] .hero .hero-btn { position: relative; inset: auto; margin-top: 14px; }
+  [data-glass] .hero-title { max-width: 100%; }
+}
+[data-glass] :is(dialog, #settings, #profile, #ctx) {
+  background: linear-gradient(145deg, var(--side-hover), transparent 40%), var(--panel);
+  border-radius: var(--r-lg); box-shadow: var(--bevel), 0 24px 64px -12px #080f2966;
+  backdrop-filter: var(--lens, blur(0)) saturate(155%) blur(20px);
+}
+[data-glass] dialog::backdrop { background: #080f293d; backdrop-filter: blur(4px); }
+
+@media (hover: hover) {
+  [data-glass] :is(.tool-btn, .icon-btn, .chip-btn):hover { background-color: var(--card-hover); color: var(--accent); }
+  [data-glass] :is(.mat, .act):hover { background-color: var(--card-hover); box-shadow: var(--shadow-lift); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-glass] :is(.tool-btn, .icon-btn, .btn, .chip-btn, .send, .hero-btn, .seg button, .side-btn, #nav button, #tabbar button):active {
+    scale: .95 .93; transition: scale .12s var(--spring);
+  }
+}
+@media (max-width: 759px) {
+  [data-glass] main { padding-bottom: 0; }
+  [data-glass] #content { padding-bottom: calc(var(--bar-h) + 32px); scroll-padding-bottom: calc(var(--bar-h) + 32px); }
+  [data-glass] #tabbar {
+    inset: auto 8px 10px; padding: 4px; border: 0; border-radius: 34px;
+    background: var(--panel); box-shadow: var(--shadow-lift), 0 3px 16px var(--shade);
+    backdrop-filter: var(--lens, blur(0)) saturate(160%) blur(16px);
+  }
+  [data-glass] #tabbar:has(.active) .ind { display: block; }
+  [data-glass] #tabbar button { padding: 0; border-radius: 30px; }
+  [data-glass] #search-btn { justify-content: center; }
+  [data-glass] #side { background: var(--panel); backdrop-filter: blur(24px) saturate(155%); }
+  [data-glass] #side-backdrop { backdrop-filter: blur(3px); }
+}
+
+[data-glass=solid] :is(dialog, #settings, #profile, #ctx, #tabbar, #side, #side-backdrop, .hero-btn, .fav),
+[data-glass=solid] dialog::backdrop { backdrop-filter: none; }
+[data-glass=solid] .hero .hero-btn { background: #162042; }
