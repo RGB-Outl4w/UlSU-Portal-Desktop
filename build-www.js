@@ -2,7 +2,7 @@
 const fs = require('fs');
 const copyStudyVendor = require('./build-study-vendor');
 
-const FILES = ['app.js', 'login.css', 'layout.js', 'parse.js', 'app.css', 'i18n.js', 'logo.svg', 'icon.png', 'portal-android.js',
+const FILES = ['app.js', 'login.css', 'layout.js', 'parse.js', 'app.css', 'liquid-glass.css', 'liquid-glass.js', 'i18n.js', 'logo.svg', 'icon.png', 'portal-android.js',
   'study-source.js', 'study.js',
   'gigachat-root.crt', 'practice-quiz.json', 'practice-quiz.js',
   'portal-quiz-copy.json', 'portal-quiz-source.js',

@@ -63,6 +63,8 @@
       "i18n.js",
       "index.html",
       "app.css",
+      "liquid-glass.css",
+      "liquid-glass.js",
       "offline.html",
       "logo.svg",
       "icon.png",

@@ -3529,6 +3529,7 @@ async function show(name, reload = false) {
   document.querySelectorAll('#nav [data-view], #tabbar [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === tab));
   document.body.classList.remove('sheet');
   slide($('#nav'));
+  if (document.documentElement.hasAttribute('data-glass')) slide($('#tabbar'));
   const { title } = views[name];
   $('#title').textContent = typeof title === 'function' ? title() : title;
   if (cache[name] && !reload) return paint(name);
@@ -3951,6 +3952,31 @@ function setAccent(color) {
   document.querySelectorAll('#accents button').forEach((b) => b.classList.toggle('active', b.dataset.c === color));
 }
 
+function applyStyle(style) {
+  const glass = style === 'glass';
+  for (const button of document.querySelectorAll('#styles button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.style === (glass ? 'glass' : 'classic')));
+  }
+  $('#glass-opacity').hidden = !glass;
+  liquidGlass.apply(glass, $('#glass-opacity input').checked);
+  if (glass) slide($('#tabbar'));
+}
+
+new ResizeObserver(() => {
+  if (document.documentElement.hasAttribute('data-glass')) slide($('#tabbar'));
+}).observe($('#tabbar'));
+
+for (const button of document.querySelectorAll('#styles button')) {
+  button.addEventListener('click', () => {
+    pref('interfaceStyle', button.dataset.style);
+    applyStyle(button.dataset.style);
+  });
+}
+$('#glass-opacity input').addEventListener('change', (event) => {
+  pref('glassOpaque', event.target.checked ? '1' : '');
+  applyStyle('glass');
+});
+
 // Below 1100 px (a tablet held upright, a small window) the sidebar starts collapsed to icons, so the
 // content keeps its width; toggling there doesn't change the saved choice for wide screens.
 const narrowMq = matchMedia('(min-width: 760px) and (max-width: 1099px)');
@@ -4080,6 +4106,8 @@ $('#refresh').addEventListener('click', () => retry(current));
 
 if (pref('collapsed') || narrowMq.matches) document.body.classList.add('collapsed');
 setAccent(ACCENTS.includes(pref('accent')) ? pref('accent') : ACCENTS[0]);
+$('#glass-opacity input').checked = pref('glassOpaque') === '1';
+applyStyle(pref('interfaceStyle'));
 translateStatic();
 macLabels();
 setupLang();
