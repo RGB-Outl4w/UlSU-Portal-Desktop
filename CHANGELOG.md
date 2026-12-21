@@ -1,5 +1,17 @@
 # Changelog / История изменений
 
+## 1.3.4 — 2026-12-21
+
+**English**
+- Choose Liquid Glass in Settings → Interface style. Classic stays selected by default. Both styles follow your preferred accent and light, dark or system theme.
+- Liquid Glass adds translucent navigation, dashboard and editing controls, course cards, materials, chat bubbles and dialogs. On desktop, highlights fade smoothly between cards.
+- Turn on Reduce transparency for more opaque surfaces. The interface also respects reduced motion.
+
+**Русский**
+- В настройках появился раздел «Стиль интерфейса». Здесь можно выбрать Liquid Glass. По умолчанию остаётся классический стиль. Оба стиля сохраняют выбранный акцент и поддерживают светлую, тёмную и системную темы.
+- Полупрозрачное оформление получили навигация, блоки «Сегодня» и их настройка, карточки курсов, материалы, сообщения и диалоги. На компьютере подсветка плавно переходит с одной карточки на другую.
+- Чтобы сделать панели плотнее, включите «Уменьшить прозрачность». Интерфейс также учитывает системную настройку уменьшения движения.
+
 ## 1.3.3 — 2026-12-19
 
 **English**
