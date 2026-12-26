@@ -736,7 +736,7 @@ public class UlPortalPlugin extends Plugin {
         int night = MainActivity.nightMode(call.getString("mode", "system"));
         getActivity().runOnUiThread(() -> {
             if (AppCompatDelegate.getDefaultNightMode() != night) AppCompatDelegate.setDefaultNightMode(night);
-            call.resolve();
+            call.resolve(new JSObject().put("dark", ((MainActivity) getActivity()).isDark()));
         });
     }
 

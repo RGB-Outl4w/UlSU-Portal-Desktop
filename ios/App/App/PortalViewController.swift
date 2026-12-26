@@ -53,6 +53,8 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     private let startURL: URL
     private var login: CAPPluginCall?
     private var closing = false
+    private var attachment: WKDownload?
+    private var attachmentURL: URL?
 
     init(url: URL, store: WKWebsiteDataStore, login: CAPPluginCall?) {
         self.startURL = url
@@ -97,11 +99,30 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
         guard !closing else { return }
         closing = true
         browser.stopLoading()
+        attachment?.cancel { _ in }
+        clearAttachment()
         let call = login
         login = nil
         dismiss(animated: true) {
             if success { call?.resolve() } else { call?.reject("Вход отменён") }
         }
+    }
+
+    func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let http = response.response as? HTTPURLResponse
+        let disposition = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+        guard response.isForMainFrame, !response.canShowMIMEType || disposition.hasPrefix("attachment") else {
+            return decisionHandler(.allow)
+        }
+        guard login == nil, attachment == nil, let url = response.response.url,
+              PortalRequest.isPortal(url) else { return decisionHandler(.cancel) }
+        decisionHandler(.download)
+    }
+
+    func webView(_ view: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        attachment = download
+        download.delegate = self
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
@@ -146,5 +167,53 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
         let alert = UIAlertController(title: frame.securityOrigin.host, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
         present(alert, animated: true)
+    }
+}
+
+// A portal page may return an attachment even for a POST. Use the existing response
+// instead of repeating the request. The temporary copy lives only through the share sheet.
+extension PortalBrowser: WKDownloadDelegate {
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        guard download === attachment, !closing, let url = response.url, PortalRequest.isPortal(url),
+              !suggestedFilename.isEmpty, !suggestedFilename.hasPrefix("."),
+              !suggestedFilename.contains("/"), !suggestedFilename.contains("\\"),
+              !suggestedFilename.contains("\0") else { return completionHandler(nil) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                attributes: [.protectionKey: FileProtectionType.complete])
+            attachmentURL = folder.appendingPathComponent(suggestedFilename)
+            completionHandler(attachmentURL)
+        } catch {
+            clearAttachment()
+            completionHandler(nil)
+        }
+    }
+
+    func download(_ download: WKDownload, willPerformHTTPRedirection response: HTTPURLResponse,
+                  newRequest request: URLRequest, decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void) {
+        guard let url = request.url, PortalRequest.isPortal(url) else { return decisionHandler(.cancel) }
+        decisionHandler(.allow)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard download === attachment, let url = attachmentURL, !closing,
+              presentedViewController == nil else { return clearAttachment() }
+        let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        share.popoverPresentationController?.sourceView = view
+        share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        share.completionWithItemsHandler = { [weak self] _, _, _, _ in self?.clearAttachment() }
+        present(share, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if download === attachment { clearAttachment() }
+    }
+
+    private func clearAttachment() {
+        if let file = attachmentURL { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        attachmentURL = nil
+        attachment = nil
     }
 }

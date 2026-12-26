@@ -98,8 +98,17 @@ private final class SberTransport: NoRedirect, @unchecked Sendable {
         guard let file = Bundle.main.url(forResource: "practice-quiz", withExtension: "json", subdirectory: "public"),
               let config = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? Object,
               let localized = config[call.getString("lang") == "en" ? "en" : "ru"] as? Object,
-              let pages = localized["pages"] as? [Object],
+              var pages = localized["pages"] as? [Object],
               let model = config["model"] as? String else { throw Failure("response") }
+        // Build both the preview and request from the immutable, bundled fixture.
+        // Never accept a question, options or answers supplied by portal content.
+        for index in pages.indices {
+            guard let question = pages[index]["question"] as? String, let options = pages[index]["options"] as? [String],
+                  let answers = pages[index]["answer"] as? [Int] else { throw Failure("invalid-page") }
+            let instructions = answers.count == 1 ? ["single"] : ["instruction", "multiple"]
+            let numbered = options.enumerated().map { "\($0.offset). \($0.element)" }
+            pages[index]["prompt"] = (instructions.compactMap { localized[$0] as? String } + [question] + numbered).joined(separator: "\n")
+        }
         if action == "quiz" { return ["pages": pages] }
 
         var payload: Object = ["model": model, "temperature": 0.1]
@@ -115,13 +124,11 @@ private final class SberTransport: NoRedirect, @unchecked Sendable {
             payload["max_tokens"] = config["studyOutputTokens"]
         } else {
             guard let index = call.getInt("page"), pages.indices.contains(index),
-                  let question = pages[index]["question"] as? String, let options = pages[index]["options"] as? [String],
+                  let preview = pages[index]["prompt"] as? String, let options = pages[index]["options"] as? [String],
                   let answers = pages[index]["answer"] as? [Int] else { throw Failure("invalid-page") }
             single = answers.count == 1
             optionCount = options.count
-            let instructions = single ? ["single"] : ["instruction", "multiple"]
-            let numbered = options.enumerated().map { "\($0.offset). \($0.element)" }
-            prompt = (instructions.compactMap { localized[$0] as? String } + [question] + numbered).joined(separator: "\n")
+            prompt = preview
             payload["response_format"] = config[single ? "singleFormat" : "format"]
             payload["max_tokens"] = config["maxStructuredTokens"]
         }

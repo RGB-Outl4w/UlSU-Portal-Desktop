@@ -21,6 +21,26 @@
     }
   }
 
+  // Older Android WebViews snapshot prefers-color-scheme at creation. Keep the
+  // current page and forms alive on uiMode changes. Match the app's local colour
+  // rules to the native mode without changing their width/rotation conditions.
+  const colorRules = new Map();
+  function applyAndroidTheme({ dark }) {
+    if (typeof dark !== 'boolean') return;
+    if (!colorRules.size) {
+      for (const sheet of document.styleSheets) {
+        for (const rule of sheet.cssRules) {
+          if (rule.media?.mediaText.includes('prefers-color-scheme')) colorRules.set(rule, rule.media.mediaText);
+        }
+      }
+    }
+    for (const [rule, source] of colorRules) {
+      rule.media.mediaText = source.replace(/\(prefers-color-scheme: (light|dark)\)/g,
+        (_, mode) => (mode === 'dark') === dark ? '(min-width: 0px)' : '(max-width: 0px)');
+    }
+  }
+  if (!ios) window.addEventListener?.('ulportaltheme', applyAndroidTheme);
+
   // Network failures (no connection, DNS, portal down) become one recognisable error for the renderer.
   async function net(url, opts = {}) {
     const revision = sessionRevision;
@@ -105,7 +125,8 @@
       return get(p, true);
     }
     sesskey = html.match(/"sesskey":"(\w+)"/)?.[1] || sesskey;
-    const id = Number(html.match(/data-userid="(\d+)"/)?.[1]);
+    const id = Number(html.match(/data-userid="(\d+)"/)?.[1] ||
+      (ios && html.match(/\bM\.cfg\s*=\s*\{[^;]*?"userid"\s*:\s*"?(\d+)/)?.[1]));
     if (ios && id && localStorage.getItem('iosCacheOwner') !== String(id)) {
       if (localStorage.getItem('iosCacheOwner')) {
         const revision = ++sessionRevision;
@@ -125,7 +146,7 @@
   }
 
   // ponytail: whole file as base64 over the bridge; a native download-to-file path if big videos show up.
-  async function file(url) {
+  async function file(url, afterLogin = false) {
     if (!url.startsWith(`${BASE}/`)) throw new Error('not a portal file');
     const res = await net(url, { responseType: 'arraybuffer' });
     const type = header(res, 'content-type');
@@ -133,7 +154,11 @@
     if (typeof res.data !== 'string') return { type, bytes: new TextEncoder().encode(JSON.stringify(res.data)) };
     if (type.startsWith('text/html')) {
       const html = new TextDecoder().decode(fromB64(res.data));
-      if (/<body[^>]*\bnotloggedin\b/.test(html)) { await login(); return file(url); }
+      if (/<body[^>]*\bnotloggedin\b/.test(html)) {
+        if (afterLogin) throw new Error(T('Вход отменён'));
+        await login();
+        return file(url, true);
+      }
       throw new Error(T('Портал вернул страницу вместо файла'));
     }
     return { type, bytes: fromB64(res.data) };
@@ -394,7 +419,10 @@
       if (ios) localStorage.removeItem('iosCacheOwner');
       await native('clearCookies');
     }).finally(() => { signingOut = false; }),
-    theme: (mode) => native('theme', { mode }),
+    theme: async (mode) => {
+      const result = await native('theme', { mode });
+      if (!ios && result) applyAndroidTheme(result);
+    },
     setLang: async () => {},
     async about() {
       const i = await native('info');

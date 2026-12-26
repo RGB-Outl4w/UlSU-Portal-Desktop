@@ -3459,6 +3459,11 @@ $('#news-close').addEventListener('click', () => {
 const SWITCHES = { news: 'on', autoUpdate: 'on', errReports: 'off', deadlineReminders: 'off', gradeAlerts: 'off' };
 for (const [key, def] of Object.entries(SWITCHES)) {
   const seg = $(`#${key}-seg`);
+  if (portal.platform === 'ios' && (key === 'deadlineReminders' || key === 'gradeAlerts')) {
+    document.getElementById(seg.getAttribute('aria-labelledby')).hidden = true;
+    seg.hidden = true;
+    continue;
+  }
   const mark = () => seg.querySelectorAll('button').forEach((b) => {
     const active = b.dataset.v === (pref(key) || def);
     b.classList.toggle('active', active);
@@ -3951,7 +3956,7 @@ function setTheme(mode) {
   slide($('#theme-seg'));
 }
 
-// A settings change that reloads the UI (language; theme on Android) comes back to the same tab with
+// A language change that reloads the UI comes back to the same tab with
 // settings open. Timestamped, so a change that didn't reload (same theme after all) can't resurface later.
 const keepPlace = () => pref('resume', `${views[current].parent || current} ${Date.now()}`);
 function resumePlace() {
@@ -4003,9 +4008,7 @@ function toggleCollapse() {
 narrowMq.addEventListener('change', () => document.body.classList.toggle('collapsed', narrowMq.matches || !!pref('collapsed')));
 
 $('#accents').append(...ACCENTS.map((c) => h('button', { 'data-c': c, style: `--c:${c}`, title: c, onclick: () => setAccent(c) })));
-// Android recreates the app on a light/dark change, which reloads the page.
 document.querySelectorAll('#theme-seg button').forEach((b) => b.addEventListener('click', () => {
-  if (portal.platform === 'android') keepPlace();
   setTheme(b.dataset.theme);
 }));
 $('#settings').addEventListener('toggle', (e) => {
