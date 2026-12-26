@@ -1,45 +1,20 @@
-# Builds the Windows installer, macOS apps, signed Android APK and unsigned iOS device IPA.
-# - Manual run (workflow_dispatch): builds only; files are in the run's artifacts.
-# - Tag vX.Y.Z: creates a *draft* release with everything attached (published by hand).
-# - Tag vX.Y.Z-beta.N (any tag with "-"): publishes a *pre-release* right away, for testers.
+# Capacity fallback for the candidate. No release or signing credentials.
 name: Build
-
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
-  windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Check tag matches package.json version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      - run: npm run dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: dist/*.exe
-
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false' # no certificate: ad-hoc signature only
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 6708dddac76edc655da0d3527ca36f6a86858ef5
+      - run: test "$(git rev-parse HEAD)" = 6708dddac76edc655da0d3527ca36f6a86858ef5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -90,51 +65,13 @@ jobs:
             screen-macos.png
             smoke.log
 
-  android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21 # Capacitor 8
-      - run: npm ci
-      - name: Check tag matches package.json version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      - run: npm run android:sync
-      # Release key: secrets ANDROID_KEYSTORE (the .jks, base64) and ANDROID_KEYSTORE_PASSWORD.
-      # Every APK must be signed with this same key, or Android refuses it as an update.
-      - name: Build signed APK
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE }}
-          ULPORTAL_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          test -n "$KEYSTORE_B64" || { echo "::error::ANDROID_KEYSTORE secret is not set"; exit 1; }
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          export ULPORTAL_KEYSTORE="$RUNNER_TEMP/release.jks"
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk "../dist/ULSU-Portal-Android-$(node -p "require('../package.json').version").apk"
-      - name: Verify signature
-        run: |
-          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
-          "$APKSIGNER" verify --print-certs dist/*.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android
-          path: dist/*.apk
-
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 6708dddac76edc655da0d3527ca36f6a86858ef5
+      - run: test "$(git rev-parse HEAD)" = 6708dddac76edc655da0d3527ca36f6a86858ef5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -142,6 +79,11 @@ jobs:
       - run: npm ci
       - run: node --test portal-ios.test.js portal-android.test.js
       - run: npm run ios:sync
+      - name: Select Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          test -d "$xcode"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
       - name: Build unsigned iOS device application
         run: |
           xcodebuild -version
@@ -158,15 +100,18 @@ jobs:
           if-no-files-found: error
 
   packages:
-    needs: [windows, macos, android, ios]
-    permissions:
-      contents: write
+    needs: [macos, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 6708dddac76edc655da0d3527ca36f6a86858ef5
+      - run: test "$(git rev-parse HEAD)" = 6708dddac76edc655da0d3527ca36f6a86858ef5
       - uses: actions/download-artifact@v4
         with:
           name: windows
+          run-id: 51971200964
+          github-token: ${{ github.token }}
           path: out
       - uses: actions/download-artifact@v4
         with:
@@ -175,6 +120,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: android
+          run-id: 51971200964
+          github-token: ${{ github.token }}
           path: out
       - uses: actions/download-artifact@v4
         with:
@@ -196,15 +143,3 @@ jobs:
         with:
           name: checksums
           path: out/SHA256SUMS.txt
-      - name: Create release
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ls -la out
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then KIND=--prerelease; else KIND=--draft; fi
-          gh release create "$GITHUB_REF_NAME" out/* $KIND --title "$GITHUB_REF_NAME" --generate-notes
-          gh release download "$GITHUB_REF_NAME" --dir attached
-          cmp out/SHA256SUMS.txt attached/SHA256SUMS.txt
-          cd attached
-          sha256sum -c ../out/SHA256SUMS.txt
