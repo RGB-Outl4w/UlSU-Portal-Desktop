@@ -1033,11 +1033,11 @@ progress { width: 140px; height: 6px; vertical-align: middle; accent-color: var(
 .mac main::before { right: 0; }
 .mac kbd { font-family: -apple-system, system-ui, sans-serif; }
 
-/* ---------- phones (Android; desktop windows never get this narrow, main.js minWidth 760) ---------- */
+/* ---------- phones (desktop windows never get this narrow, main.js minWidth 760) ---------- */
 /* bottom tab bar with the main tabs; Ещё opens the whole sidebar as a bottom sheet */
 #tabbar, #side-backdrop { display: none; }
 @media (max-width: 759px) {
-  :root { --bar-h: 60px; --solid: #f4f6fa; --sheet: #ffffff; }
+  :root { --bar-h: max(60px, 3.75rem); --solid: #f4f6fa; --sheet: #ffffff; }
   body { flex-direction: column; background: var(--solid); }
   main { margin: 0; min-height: 0; border: 0; border-radius: 0; padding-bottom: var(--bar-h); background: none; } /* min-height: stay one screen tall, #content scrolls */
   main::before { display: none; }
@@ -1132,6 +1132,59 @@ progress { width: 140px; height: 6px; vertical-align: middle; accent-color: var(
 }
 @media (max-width: 759px) and (prefers-color-scheme: dark) {
   :root { --solid: #16181d; --sheet: #1f2229; }
+}
+
+/* Capacitor SystemBars exports CSS pixels on Android (including zero while the
+   keyboard covers the navigation area). WKWebView supplies env() directly.
+   The body still paints the entire window. Only its flow and top layers inset. */
+html.mobile {
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-h: calc(100dvh - var(--safe-t) - var(--safe-b));
+  --safe-w: calc(100vw - var(--safe-l) - var(--safe-r));
+}
+.mobile body { padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); }
+.mobile main::before { display: none; }
+.mobile :is(#net-banner, #news) { margin-inline: 16px; max-height: 22dvh; overflow: auto; flex: none; }
+.mobile :is(#net-banner, #news) span { min-width: 0; overflow-wrap: anywhere; }
+.mobile :is(#settings, #profile) {
+  bottom: calc(var(--safe-b) + 8px); max-height: calc(var(--safe-h) - 16px); max-width: calc(var(--safe-w) - 16px);
+}
+.mobile :is(#confirm, #welcome, #study, #practice, #palette, #reader) {
+  inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); margin: auto;
+  max-width: calc(var(--safe-w) - 16px); max-height: calc(var(--safe-h) - 16px);
+}
+.mobile #palette { margin-top: 8px; overflow: auto; }
+.mobile #ctx { max-width: calc(var(--safe-w) - 16px); max-height: min(340px, var(--safe-h) - 16px); }
+.mobile :is(input, textarea, select):focus { font-size: max(16px, 1em); } /* avoid iOS focus zoom */
+@media (min-width: 760px) {
+  /* Tablets and landscape phones keep the wide layout with a scrollable rail. */
+  .mobile:not([data-glass]) body { background: #f4f6fa; }
+  .mobile #side { overflow: auto; }
+  .mobile #side > :not(.spacer) { flex-shrink: 0; }
+  html.mobile main { margin-top: 8px; }
+  .mobile :is(#settings, #profile) { left: calc(var(--safe-l) + var(--side-w) + 8px); }
+}
+@media (min-width: 760px) and (prefers-color-scheme: dark) {
+  .mobile:not([data-glass]) body { background: #16181d; }
+}
+@media (max-width: 759px) {
+  .mobile #tabbar {
+    height: calc(var(--bar-h) + var(--safe-b));
+    padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
+  }
+  html.mobile #side {
+    padding: 8px calc(12px + var(--safe-r)) calc(10px + var(--safe-b)) calc(12px + var(--safe-l));
+    max-height: calc(100% - var(--safe-t) - 12px);
+  }
+  .mobile :is(#settings, #profile) { left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 8px); }
+  .mobile #reader { max-width: var(--safe-w); max-height: var(--safe-h); }
+}
+@media (max-height: 480px) {
+  .mobile header { max-height: 32dvh; overflow: auto; flex: none; padding-block: 4px; }
+  .mobile :is(#net-banner, #news) { margin-top: 4px; max-height: 15dvh; }
 }
 
 /* background refresh with changed data: swap in place, no motion */

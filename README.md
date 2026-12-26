@@ -4,12 +4,12 @@
 
 # ULSU Portal Desktop
 
-**An unofficial app for [portal.ulsu.ru](https://portal.ulsu.ru), the student portal of Ulyanovsk State University, on Windows, macOS and Android.**
+**An unofficial app for [portal.ulsu.ru](https://portal.ulsu.ru), the student portal of Ulyanovsk State University, on Windows, macOS, Android and iOS (experimental).**
 Stay signed in, see your day at a glance, and keep courses, deadlines, grades and messages one click away.
 
-[![Version](https://img.shields.io/badge/version-1.3.0-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
+[![Version](https://img.shields.io/badge/version-1.3.5%20Beta%201-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-12a06a)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android-5c677d)](#install)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-5c677d)](#install)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f)](https://www.electronjs.org)
 [![Unofficial](https://img.shields.io/badge/unofficial-not%20affiliated%20with%20ULSU-d9770b)](NOTICE.md)
 
@@ -63,6 +63,8 @@ Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-P
 | Mac with Intel, macOS 13+ | `ULSU-Portal-Desktop-<version>-x64.dmg` |
 | Android 10+ phone | `ULSU-Portal-Android-<version>.apk` |
 
+**[Download Beta 1 for all platforms](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.1)** · **iOS 17+ (experimental).** [Sign and sideload the IPA](docs/IOS.md) with your own identity. iPhone validation is pending.
+
 Not sure which Mac you have?  → **About This Mac** → **Chip**.
 
 **Windows:** run the installer. The installer isn't code-signed yet, so SmartScreen may warn: **More info** → **Run anyway**.
@@ -86,6 +88,8 @@ cd UlSU-Portal-Desktop
 npm install
 npm start
 ```
+
+For Android run `npm run android:sync`. For iOS on a Mac run `npm run ios:sync`, open `ios/App/App.xcodeproj` in Xcode and select your signing team. Repeat sync after editing web sources.
 
 Requires [Node.js](https://nodejs.org) 22.13 or newer.
 
@@ -146,6 +150,8 @@ index.html     Window markup, icons, dialogs
 app.css        Design tokens, layout, animations
 offline.html   Page shown in portal windows when there's no connection
 build/         App icons for packaging (macOS icon, menu bar template source)
+portal-android.js   Shared Capacitor bridge for Android and iOS
+android/, ios/      Native projects and plugins
 docs/          Project website (GitHub Pages)
 ```
 

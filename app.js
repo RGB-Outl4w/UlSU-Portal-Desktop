@@ -1,4 +1,6 @@
 const BASE = 'https://portal.ulsu.ru';
+const isMobile = portal.platform === 'android' || portal.platform === 'ios';
+if (isMobile) document.documentElement.classList.add('mobile');
 
 // ---- language ----
 // UI strings are written in Russian and wrapped in T(); English comes from EN in i18n.js.
@@ -1439,7 +1441,12 @@ function saveItems(a) {
   if (kind === 'page') return ['md', 'txt', 'html', ...(portal.savePdf ? ['pdf'] : [])].map((fmt) => as(fmt, savePage));
   if (kind === 'link') return ['md', 'txt'].map((fmt) => as(fmt, saveLink));
   if (a.type === 'folder') return [row(T('Сохранить папку'), () => saveFolderItem(a))];
-  return [row(T('Сохранить файл'), () => portal.download(a.url, Parse.fileName(a.name), false))];
+  // An iOS PDF preview may only show its first page. Keep the system share/open
+  // sheet available even when Moodle labels a PDF without its extension.
+  const ios = portal.platform === 'ios';
+  const name = Parse.fileName(a.name);
+  const file = ios && kind === 'pdf' && !/\.pdf$/i.test(name) ? name + '.pdf' : name;
+  return [row(T('Сохранить файл'), () => portal.download(a.url, file, ios))];
 }
 
 // One row runs at once, several open as a menu under the button.
@@ -1469,8 +1476,8 @@ function exportBtn(table) {
   ]) }, icon('download'));
 }
 
-// PDFs use Chromium's built-in viewer, video files a <video>. The bytes come through the main
-// process (it has the session cookie) and are shown from a local blob: URL.
+// Chromium and WKWebView preview PDFs. Media comes through the authenticated
+// bridge and is shown from a local blob: URL.
 let blobUrl;
 function readerLoading() {
   return h('div', { class: 'reader-loading', role: 'status' },
@@ -1668,9 +1675,8 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
   const trigger = document.activeElement;
   const courseId = ui.course.id;
   const title = T('ИИ-помощник по учёбе');
-  const mobile = portal.platform === 'android';
-  const budget = mobile ? 90000 : 260000;
-  const limit = mobile ? 200000 : 750000;
+  const budget = isMobile ? 90000 : 260000;
+  const limit = isMobile ? 200000 : 750000;
   const itemsRead = new Map();
   let run;
   let refreshAfter;
@@ -1938,7 +1944,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       fallback, h('div', { class: 'study-field' }, h('span', { id: 'study-mode-label' }, T('Режим')), mode),
       h('label', { class: 'study-field' }, T('Предпросмотр промта'), preview), meter, info, feedback, remote, sessionAnswers),
     h('div', { class: 'study-actions study-footer' }, copy, save, chat, send, waiting, stop));
-  const background = () => { if (mobile && document.hidden) { run?.abort(); stop.click(); } };
+  const background = () => { if (isMobile && document.hidden) { run?.abort(); stop.click(); } };
   document.addEventListener('visibilitychange', background);
   dlg.addEventListener('close', async () => {
     const previous = run;
@@ -2048,6 +2054,14 @@ function ctxMenu(e, items) {
   const anchor = e.anchor;
   if (anchor) anchor.popoverTargetElement = menu;
   menu.showPopover();
+  // Popovers live in the top layer, outside the page's padded content box.
+  const bounds = () => {
+    const body = getComputedStyle(document.body);
+    return {
+      left: parseFloat(body.paddingLeft), top: parseFloat(body.paddingTop),
+      right: innerWidth - parseFloat(body.paddingRight), bottom: innerHeight - parseFloat(body.paddingBottom),
+    };
+  };
   if (anchor) {
     anchor.setAttribute('aria-expanded', 'true');
     const tracking = new AbortController();
@@ -2058,13 +2072,14 @@ function ctxMenu(e, items) {
       const rect = anchor.getBoundingClientRect();
       const clip = scroller instanceof Element ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
       if (rect.bottom <= clip.top || rect.top >= clip.bottom) return menu.hidePopover();
-      menu.style.minWidth = `${Math.min(rect.width, innerWidth - 16)}px`;
-      menu.style.maxWidth = 'calc(100vw - 16px)';
-      const above = rect.top - 12;
-      const below = innerHeight - rect.bottom - 12;
+      const safe = bounds();
+      menu.style.minWidth = `${Math.min(rect.width, safe.right - safe.left - 16)}px`;
+      menu.style.maxWidth = `${safe.right - safe.left - 16}px`;
+      const above = rect.top - safe.top - 12;
+      const below = safe.bottom - rect.bottom - 12;
       const opensBelow = menu.scrollHeight + 2 <= below || below >= above;
       menu.style.maxHeight = `${Math.max(0, Math.min(340, opensBelow ? below : above))}px`;
-      menu.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - menu.offsetWidth - 8))}px`;
+      menu.style.left = `${Math.max(safe.left + 8, Math.min(rect.left, safe.right - menu.offsetWidth - 8))}px`;
       menu.style.top = `${opensBelow ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4}px`;
       menu.style.transformOrigin = opensBelow ? 'top left' : 'bottom left';
     };
@@ -2079,8 +2094,9 @@ function ctxMenu(e, items) {
     });
     position();
   } else {
-    const left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8);
-    const top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8);
+    const safe = bounds();
+    const left = Math.max(safe.left + 8, Math.min(e.clientX, safe.right - menu.offsetWidth - 8));
+    const top = Math.max(safe.top + 8, Math.min(e.clientY, safe.bottom - menu.offsetHeight - 8));
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     menu.style.transformOrigin = `${e.clientX - left}px ${e.clientY - top}px`; // opens out of the pointer
@@ -3322,7 +3338,7 @@ function swap(nodes, quiet = false) {
     if (!quiet) $('#content').scrollTop = 0;
   };
   // Android: no snapshot cross-fade, it costs ~50 ms per switch in the WebView; the new view still rises in (.stagger).
-  if (!quiet && document.startViewTransition && portal.platform !== 'android') document.startViewTransition(run);
+  if (!quiet && document.startViewTransition && !isMobile) document.startViewTransition(run);
   else run();
 }
 
@@ -3443,6 +3459,11 @@ $('#news-close').addEventListener('click', () => {
 const SWITCHES = { news: 'on', autoUpdate: 'on', errReports: 'off', deadlineReminders: 'off', gradeAlerts: 'off' };
 for (const [key, def] of Object.entries(SWITCHES)) {
   const seg = $(`#${key}-seg`);
+  if (portal.platform === 'ios' && (key === 'deadlineReminders' || key === 'gradeAlerts')) {
+    document.getElementById(seg.getAttribute('aria-labelledby')).hidden = true;
+    seg.hidden = true;
+    continue;
+  }
   const mark = () => seg.querySelectorAll('button').forEach((b) => {
     const active = b.dataset.v === (pref(key) || def);
     b.classList.toggle('active', active);
@@ -3891,7 +3912,7 @@ async function changePicture(blob) {
 }
 
 $('#pp-pic').addEventListener('click', () => pickPicture(false));
-$('#pp-cam').hidden = portal.platform !== 'android';
+$('#pp-cam').hidden = !isMobile;
 $('#pp-cam').addEventListener('click', () => pickPicture(true));
 $('#pp-pic-del').addEventListener('click', async () => {
   $('#profile').hidePopover();
@@ -3935,7 +3956,7 @@ function setTheme(mode) {
   slide($('#theme-seg'));
 }
 
-// A settings change that reloads the UI (language; theme on Android) comes back to the same tab with
+// A language change that reloads the UI comes back to the same tab with
 // settings open. Timestamped, so a change that didn't reload (same theme after all) can't resurface later.
 const keepPlace = () => pref('resume', `${views[current].parent || current} ${Date.now()}`);
 function resumePlace() {
@@ -3987,9 +4008,7 @@ function toggleCollapse() {
 narrowMq.addEventListener('change', () => document.body.classList.toggle('collapsed', narrowMq.matches || !!pref('collapsed')));
 
 $('#accents').append(...ACCENTS.map((c) => h('button', { 'data-c': c, style: `--c:${c}`, title: c, onclick: () => setAccent(c) })));
-// Android recreates the app on a light/dark change, which reloads the page.
 document.querySelectorAll('#theme-seg button').forEach((b) => b.addEventListener('click', () => {
-  if (portal.platform === 'android') keepPlace();
   setTheme(b.dataset.theme);
 }));
 $('#settings').addEventListener('toggle', (e) => {

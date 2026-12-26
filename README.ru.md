@@ -4,12 +4,12 @@
 
 # УлГУ · Портал студента
 
-**Неофициальное приложение для [portal.ulsu.ru](https://portal.ulsu.ru) — портала студентов Ульяновского государственного университета — для Windows, macOS и Android.**
+**Неофициальное приложение для [portal.ulsu.ru](https://portal.ulsu.ru) — портала студентов Ульяновского государственного университета — для Windows, macOS, Android и iOS (экспериментально).**
 Входите один раз, видите свой день целиком, а курсы, дедлайны, оценки и сообщения — в один клик.
 
-[![Версия](https://img.shields.io/badge/версия-1.3.0-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
+[![Версия](https://img.shields.io/badge/версия-1.3.5%20Beta%201-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
 [![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-12a06a)](LICENSE.ru.md)
-[![Платформа](https://img.shields.io/badge/платформа-Windows%20%7C%20macOS%20%7C%20Android-5c677d)](#установка)
+[![Платформа](https://img.shields.io/badge/платформа-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-5c677d)](#установка)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f)](https://www.electronjs.org)
 [![Неофициальное](https://img.shields.io/badge/неофициальное-не%20связано%20с%20УлГУ-d9770b)](NOTICE.md#русский)
 
@@ -63,6 +63,8 @@
 | Mac на Intel, macOS 13+ | `ULSU-Portal-Desktop-<версия>-x64.dmg` |
 | Телефон на Android 10+ | `ULSU-Portal-Android-<версия>.apk` |
 
+**[Скачать Бету 1 для всех платформ](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.1)** · **iOS 17+ (экспериментально).** [Самостоятельная подпись и установка IPA](docs/IOS.md#установка-на-ios). Для установки нужен свой сертификат. Проверка на iPhone ещё не завершена.
+
 Не знаете, какой у вас Mac?  → **Об этом Mac** → **Чип**.
 
 **Windows:** запустите установщик. У него пока нет цифровой подписи, поэтому SmartScreen может предупредить: **Подробнее** → **Выполнить в любом случае**.
@@ -86,6 +88,8 @@ cd UlSU-Portal-Desktop
 npm install
 npm start
 ```
+
+Для Android выполните `npm run android:sync`. Для iOS на Mac выполните `npm run ios:sync`, откройте `ios/App/App.xcodeproj` в Xcode и выберите свою команду для подписи. После правок веб-интерфейса повторите синхронизацию.
 
 Нужен [Node.js](https://nodejs.org) версии 22.13 или новее.
 
@@ -146,6 +150,8 @@ index.html     Разметка окна, иконки, диалоги
 app.css        Токены дизайна, раскладка, анимации
 offline.html   Страница для окон портала при отсутствии сети
 build/         Иконки для сборки (иконка macOS, исходник значка строки меню)
+portal-android.js   Общий мост Capacitor для Android и iOS
+android/, ios/      Нативные проекты и плагины
 docs/          Сайт проекта (GitHub Pages)
 ```
 

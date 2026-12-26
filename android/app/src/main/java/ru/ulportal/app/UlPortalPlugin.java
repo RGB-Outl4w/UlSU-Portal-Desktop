@@ -733,12 +733,10 @@ public class UlPortalPlugin extends Plugin {
     // system / light / dark: the WebView's prefers-color-scheme follows the app's night mode.
     @PluginMethod
     public void theme(PluginCall call) {
-        String mode = call.getString("mode", "system");
-        int night = "dark".equals(mode) ? AppCompatDelegate.MODE_NIGHT_YES
-            : "light".equals(mode) ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        int night = MainActivity.nightMode(call.getString("mode", "system"));
         getActivity().runOnUiThread(() -> {
             if (AppCompatDelegate.getDefaultNightMode() != night) AppCompatDelegate.setDefaultNightMode(night);
-            call.resolve();
+            call.resolve(new JSObject().put("dark", ((MainActivity) getActivity()).isDark()));
         });
     }
 

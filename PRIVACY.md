@@ -25,6 +25,8 @@ ULSU Portal Desktop is an open-source app made by an individual student (see [NO
 
 The app data folder is `%APPDATA%\ulportal` on Windows and `~/Library/Application Support/ulportal` on macOS. On Android everything stays in the app's private storage, which other apps can't read; uninstalling the app deletes it. The Android background check (about every 15 minutes) talks only to portal.ulsu.ru, and its notifications are created on the phone itself.
 
+**iOS (experimental).** Sign-in opens the university page in a separate WKWebView. Native requests use cookies from that store only for direct requests to portal.ulsu.ru. Preferences and the offline cache stay in the app container. The optional GigaChat key uses the iOS Keychain. Exported documents remain in Files after logout. Delete them separately, including copies shared with other apps. Message checks run in the foreground. You sign and update the IPA separately. The app does not receive your signing credentials.
+
 ## Where data is sent
 
 - **portal.ulsu.ru**: all requests needed to show your data and to perform actions you confirm. This is the same traffic a browser sends when you use the portal.

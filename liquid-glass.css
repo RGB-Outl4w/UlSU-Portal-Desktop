@@ -229,6 +229,10 @@
     background: var(--panel); box-shadow: var(--shadow-lift), 0 3px 16px var(--shade);
     backdrop-filter: var(--lens, blur(0)) saturate(160%) blur(16px);
   }
+  .mobile[data-glass] #tabbar {
+    height: var(--bar-h);
+    inset: auto calc(8px + var(--safe-r)) calc(10px + var(--safe-b)) calc(8px + var(--safe-l));
+  }
   [data-glass] #tabbar:has(.active) .ind { display: block; }
   [data-glass] #tabbar button { padding: 0; border-radius: 30px; }
   [data-glass] #search-btn { justify-content: center; }

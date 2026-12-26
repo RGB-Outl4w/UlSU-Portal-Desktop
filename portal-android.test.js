@@ -64,3 +64,21 @@ test('Android personal files send Moodle a multipart body with the complete file
   }
   assert.equal(requests.length, 2);
 });
+
+test('Android updates colour rules in place without dropping responsive conditions', async () => {
+  const events = {};
+  const window = { addEventListener(name, callback) { events[name] = callback; } };
+  const rules = ['(max-width: 759px) and (prefers-color-scheme: dark)', '(prefers-color-scheme: light)',
+    '(prefers-reduced-motion: reduce)'].map((mediaText) => ({ media: { mediaText } }));
+  runInNewContext(readFileSync(`${__dirname}/portal-android.js`, 'utf8'), {
+    window, indexedDB: { open: () => ({}) }, setInterval() {}, btoa,
+    document: { addEventListener() {}, styleSheets: [{ cssRules: rules }] },
+    Capacitor: { nativePromise: async () => ({ dark: true }) },
+  });
+  await window.portal.theme('dark');
+  assert.equal(rules[0].media.mediaText, '(max-width: 759px) and (min-width: 0px)');
+  events.ulportaltheme({ dark: false });
+  assert.equal(rules[0].media.mediaText, '(max-width: 759px) and (max-width: 0px)');
+  assert.equal(rules[1].media.mediaText, '(min-width: 0px)');
+  assert.equal(rules[2].media.mediaText, '(prefers-reduced-motion: reduce)');
+});
