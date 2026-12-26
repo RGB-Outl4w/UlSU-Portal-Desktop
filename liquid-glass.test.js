@@ -138,6 +138,56 @@ app.whenReady().then(async () => {
   await wait(350);
   await shot('phone');
   assert.ok(await run(`$('.hero-btn').getBoundingClientRect().top >= $('.hero-when').getBoundingClientRect().bottom`));
+  // Synthetic CSS geometry only. No system UI is drawn by this Electron fixture.
+  const viewport = async (width, height, top, right, bottom, left) => {
+    win.setContentSize(width, height);
+    await run(`{
+      const root = document.documentElement;
+      root.classList.add('mobile');
+      ['top', 'right', 'bottom', 'left'].forEach((side,i) =>
+        root.style.setProperty('--safe-area-inset-' + side, [${top},${right},${bottom},${left}][i] + 'px'));
+    }`);
+    await wait(350);
+    const unsafe = await run(`(() => {
+      const controls = ['header', '#net-banner', '#tabbar button', '#settings', 'dialog[open]', '#ctx', 'body.sheet #side button'];
+      return [...document.querySelectorAll(controls.join(','))].filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.height && (r.top < ${top} - 1 || r.bottom > innerHeight - ${bottom} + 1
+          || r.left < ${left} - 1 || r.right > innerWidth - ${right} + 1);
+      }).map(el => el.id || el.tagName);
+    })()`);
+    assert.deepEqual(unsafe, [], `unsafe controls at ${width}x${height}: ${unsafe}`);
+    assert.equal(await run("document.body.offsetHeight === innerHeight && $('#content').offsetHeight > 0"), true);
+    if (width < 760) {
+      assert.equal(await run(`[...document.querySelectorAll('#tabbar button')].every(b => b.offsetHeight >= 44)`), true);
+      assert.equal(await run(`(() => {
+        const c = $('#content');
+        return c.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom)
+          <= $('#tabbar').getBoundingClientRect().top;
+      })()`), true);
+    }
+  };
+  await viewport(390, 820, 59, 0, 34, 0);
+  await shot('edge-glass');
+  await run("$('#net-text').textContent = 'Нет связи'; $('#net-banner').hidden = false; $('#reader').showModal()");
+  await viewport(844, 390, 0, 47, 21, 47);
+  await run("$('#reader').close(); ctxMenu({clientX:0,clientY:innerHeight}, [['Test', null, () => {}]])");
+  await viewport(844, 390, 0, 47, 21, 47);
+  await run("$('#ctx').hidePopover(); $('#settings').showPopover()");
+  await viewport(390, 440, 32, 0, 0, 0); // IME resized window
+  await run("$('#settings').hidePopover(); $('#net-banner').hidden = true; applyStyle('classic')");
+  nativeTheme.themeSource = 'light';
+  await viewport(390, 820, 32, 0, 48, 0);
+  await shot('edge-classic');
+  await run("document.documentElement.style.fontSize = '22px'");
+  await viewport(320, 620, 28, 0, 24, 0);
+  assert.ok(await run("$('#tabbar button').offsetHeight >= 82"));
+  await run("document.documentElement.style.removeProperty('font-size')");
+  await run("$('#more').click()");
+  await viewport(390, 820, 32, 0, 48, 0);
+  await run("$('#side-backdrop').click(); applyStyle('glass')");
+  nativeTheme.themeSource = 'dark';
+  await viewport(390, 820, 32, 0, 24, 0);
   await run("$('#tabbar [data-view=schedule]').click()");
   await wait(450);
   assert.ok(await run(`Math.abs($('#tabbar .ind').getBoundingClientRect().x - $('#tabbar .active').getBoundingClientRect().x) < 1`));
@@ -156,6 +206,6 @@ app.whenReady().then(async () => {
   await run("document.querySelector('[data-style=classic]').click()");
   assert.equal(await run('!!document.querySelector("[data-glass], #lens-settings")'), false);
   assert.equal(await run('pref("accent")'), '#7048e8');
-  console.log('Liquid Glass settings, palettes, reload, phone navigation and Classic reset passed');
+  console.log('Liquid Glass settings, palettes, reload, mobile safe areas, navigation and Classic reset passed');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

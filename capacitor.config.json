@@ -4,6 +4,12 @@
   "webDir": "www",
   "loggingBehavior": "none",
   "plugins": {
-    "CapacitorCookies": { "enabled": true }
+    "CapacitorCookies": { "enabled": true },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "style": "DEFAULT",
+      "hidden": false
+    }
   }
 }

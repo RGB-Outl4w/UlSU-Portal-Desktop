@@ -6,7 +6,7 @@
   <title>УлГУ · Портал студента — ULSU Portal Desktop</title>
   <meta name="description" content="Неофициальное приложение для portal.ulsu.ru на компьютере и телефоне. Unofficial app for the Ulyanovsk State University student portal on your computer and phone.">
   <meta property="og:title" content="ULSU Portal Desktop · УлГУ · Портал студента">
-  <meta property="og:description" content="All of portal.ulsu.ru in one fast app for Windows, macOS and Android. Unofficial, free and open source.">
+  <meta property="og:description" content="All of portal.ulsu.ru in one fast app for Windows, macOS, Android and experimental iOS. Unofficial, free and open source.">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f7fb">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c0e13">
   <link rel="icon" href="logo.svg" type="image/svg+xml">
@@ -215,6 +215,7 @@
       .cta .btn { width: 100%; }
     }
     @media (max-width: 520px) { .brand span { display: none; } }
+    .btn[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -282,12 +283,16 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17.6 9.48 1.84-3.18c.16-.31.04-.69-.26-.85a.64.64 0 0 0-.83.22l-1.88 3.24a11.4 11.4 0 0 0-8.94 0L5.65 5.67a.64.64 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52M7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5m10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5"/></svg>
           <span class="ru">Скачать для Android</span><span class="en">Download for Android</span>
         </a>
+        <a class="btn ghost" data-dl="ios" hidden href="https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest">
+          <span class="ru">iOS · IPA без подписи</span><span class="en">iOS · unsigned IPA</span>
+        </a>
       </div>
       <p class="note">
         <span class="ru">Windows 10/11 · macOS 13+ · Android 10+ · Mac на Intel — <a data-dl="mac-x64" href="https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest">отдельная сборка</a></span>
         <span class="en">Windows 10/11 · macOS 13+ · Android 10+ · Mac with Intel — <a data-dl="mac-x64" href="https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest">separate build</a></span>
       </p>
 
+      <p class="note"><a href="https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/blob/main/docs/IOS.md"><span class="ru">iOS 17+ · экспериментальная версия · как подписать и установить IPA</span><span class="en">iOS 17+ · experimental · signing and sideloading guide</span></a></p>
       <!-- Real app screenshots; names, group and avatar replaced with sample data. -->
       <div class="stage reveal">
         <div class="win"><picture><source srcset="screenshots/dark-today.webp" media="(prefers-color-scheme: dark)"><img src="screenshots/light-today.webp" width="2880" height="1800" alt="Экран «Сегодня»: следующая пара, пары на день, дедлайны и уведомления"></picture></div>
@@ -502,15 +507,16 @@
     fetch('https://api.github.com/repos/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest')
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((rel) => {
-        const pick = { win: /Setup-.*\.exe$/, 'mac-arm64': /-arm64\.dmg$/, 'mac-x64': /-x64\.dmg$/, android: /-Android-.*\.apk$/ };
+        const pick = { win: /Setup-.*\.exe$/, 'mac-arm64': /-arm64\.dmg$/, 'mac-x64': /-x64\.dmg$/, ios: /-iOS-.*-unsigned\.ipa$/, android: /-Android-.*\.apk$/ };
         document.querySelectorAll('[data-dl]').forEach((a) => {
           const asset = rel.assets.find((x) => pick[a.dataset.dl].test(x.name));
-          if (asset) a.href = asset.browser_download_url;
+          if (asset) { a.href = asset.browser_download_url; a.hidden = false; }
         });
         document.querySelectorAll('[data-ver]').forEach((el) => { el.textContent = rel.tag_name.replace(/^v/, ''); });
       })
       .catch(() => {});
-    const own = /Android/i.test(navigator.userAgent) ? 'android' : /Mac/i.test(navigator.platform || navigator.userAgent) ? 'mac-arm64' : null;
+    const isiOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const own = isiOS ? null : /Android/i.test(navigator.userAgent) ? 'android' : /Mac/i.test(navigator.platform || navigator.userAgent) ? 'mac-arm64' : null;
     if (own) {
       const [win, mine] = [document.querySelector('[data-dl="win"]'), document.querySelector(`[data-dl="${own}"]`)];
       win.classList.replace('primary', 'ghost');

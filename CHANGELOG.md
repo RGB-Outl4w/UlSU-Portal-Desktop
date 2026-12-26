@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 1.3.5 — Release candidate / Кандидат на выпуск
+
+**English**
+- Android and iOS draw the app background behind visible system controls. Classic and Liquid Glass keep controls clear of screen edges and cutouts.
+- An experimental iOS 17+ build shares the mobile interface. The [unsigned IPA](docs/IOS.md) requires your own signing identity and profile. iPhone testing is pending.
+
+**Русский**
+- На Android и iOS фон приложения продолжается под видимыми системными панелями. В классическом стиле и Liquid Glass элементы управления учитывают края и вырезы экрана.
+- Экспериментальная сборка для iOS 17+ использует общий мобильный интерфейс. Для установки [IPA без подписи](docs/IOS.md#установка-на-ios) нужны свой сертификат и профиль. Проверка на iPhone ещё не завершена.
+
 ## 1.3.4 — 2026-12-21
 
 **English**

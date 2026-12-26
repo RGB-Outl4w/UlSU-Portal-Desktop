@@ -1,6 +1,13 @@
-// Android: copy the desktop UI into www/ for Capacitor and load portal-android.js (window.portal) before app.js.
+// Both Capacitor targets share the mobile window.portal implementation.
 const fs = require('fs');
 const copyStudyVendor = require('./build-study-vendor');
+
+const platform = process.argv[2] || 'android';
+if (!['ios', 'android'].includes(platform)) throw new Error('Expected android or ios');
+const core = require('@capacitor/core/package.json').version;
+if (require(`@capacitor/${platform}/package.json`).version !== core) {
+  throw new Error(`Capacitor ${platform} must match core ${core}`);
+}
 
 const FILES = ['app.js', 'login.css', 'layout.js', 'parse.js', 'app.css', 'liquid-glass.css', 'liquid-glass.js', 'i18n.js', 'logo.svg', 'icon.png', 'portal-android.js',
   'study-source.js', 'study.js',
