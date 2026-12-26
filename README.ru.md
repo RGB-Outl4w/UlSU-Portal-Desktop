@@ -7,7 +7,7 @@
 **Неофициальное приложение для [portal.ulsu.ru](https://portal.ulsu.ru) — портала студентов Ульяновского государственного университета — для Windows, macOS, Android и iOS (экспериментально).**
 Входите один раз, видите свой день целиком, а курсы, дедлайны, оценки и сообщения — в один клик.
 
-[![Версия](https://img.shields.io/badge/версия-1.3.5-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
+[![Версия](https://img.shields.io/badge/версия-1.3.5%20Beta%201-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
 [![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-12a06a)](LICENSE.ru.md)
 [![Платформа](https://img.shields.io/badge/платформа-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-5c677d)](#установка)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f)](https://www.electronjs.org)
@@ -63,7 +63,7 @@
 | Mac на Intel, macOS 13+ | `ULSU-Portal-Desktop-<версия>-x64.dmg` |
 | Телефон на Android 10+ | `ULSU-Portal-Android-<версия>.apk` |
 
-**iOS 17+ (экспериментально).** [Самостоятельная подпись и установка IPA](docs/IOS.md#установка-на-ios). Для установки нужен свой сертификат. Проверка на iPhone ещё не завершена.
+**[Скачать Бету 1 для всех платформ](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.1)** · **iOS 17+ (экспериментально).** [Самостоятельная подпись и установка IPA](docs/IOS.md#установка-на-ios). Для установки нужен свой сертификат. Проверка на iPhone ещё не завершена.
 
 Не знаете, какой у вас Mac?  → **Об этом Mac** → **Чип**.
 

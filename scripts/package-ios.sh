@@ -3,7 +3,7 @@
 set -euo pipefail
 version=$(node -p "require('./package.json').version")
 build=$(sed -nE 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);/\1/p' ios/App/App.xcodeproj/project.pbxproj | sort -u)
-test "$build" -ge 135
+test "$build" -ge 136
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/Payload" dist
@@ -27,6 +27,7 @@ plist() { plutil -extract "$1" raw -o - "$app/Info.plist"; }
 test "$(plist CFBundleIdentifier)" = ru.ulportal.app
 test "$(plist CFBundleShortVersionString)" = "${version%%-*}"
 test "$(plist CFBundleVersion)" = "$build"
+test "$(plist UlPortalReleaseVersion)" = "$version"
 test "$(plist CFBundlePackageType)" = APPL
 test "$(plist DTPlatformName)" = iphoneos
 test "$(plist CFBundleSupportedPlatforms.0)" = iPhoneOS

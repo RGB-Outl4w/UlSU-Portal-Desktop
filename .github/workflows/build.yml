@@ -1,7 +1,7 @@
 # Builds the Windows installer, macOS apps, signed Android APK and unsigned iOS device IPA.
 # - Manual run (workflow_dispatch): builds only; files are in the run's artifacts.
 # - Tag vX.Y.Z: creates a *draft* release with everything attached (published by hand).
-# - Tag vX.Y.Z-beta.N (any tag with "-"): publishes a *pre-release* right away, for testers.
+# - Tag vX.Y.Z-beta.N (any tag with "-"): stages a draft pre-release for package verification.
 name: Build
 
 on:
@@ -202,8 +202,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la out
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then KIND=--prerelease; else KIND=--draft; fi
-          gh release create "$GITHUB_REF_NAME" out/* $KIND --title "$GITHUB_REF_NAME" --generate-notes
+          options=(--draft --verify-tag --generate-notes)
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" out/* "${options[@]}" --title "$GITHUB_REF_NAME"
           gh release download "$GITHUB_REF_NAME" --dir attached
           cmp out/SHA256SUMS.txt attached/SHA256SUMS.txt
           cd attached

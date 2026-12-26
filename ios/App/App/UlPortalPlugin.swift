@@ -21,7 +21,7 @@ public final class UlPortalPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func info(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            call.resolve(["version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+            call.resolve(["version": Bundle.main.infoDictionary?["UlPortalReleaseVersion"] as? String ?? "",
                           "ios": UIDevice.current.systemVersion])
         }
     }

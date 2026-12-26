@@ -211,6 +211,26 @@ test('iOS checks releases without requesting the Android installer or sending po
   assert.deepEqual(methods, ['info', 'request']);
 });
 
+test('iOS Beta 1 reads the beta channel but never selects an APK', async () => {
+  const { portal } = mobile({
+    info: () => ({ version: '1.3.5-beta.1', ios: '17' }),
+    request({ url }) {
+      assert.equal(url, 'https://api.github.com/repos/RGB-Outl4w/UlSU-Portal-Desktop/releases?per_page=20');
+      return { data: [
+        { tag_name: 'v1.3.5', draft: true },
+        { tag_name: 'v1.3.4' },
+        { tag_name: 'v1.3.5-beta.2', assets: [
+          { name: 'ULSU-Portal-Android-1.3.5-beta.2.apk', digest: 'sha256:' + '0'.repeat(64) },
+        ] },
+      ] };
+    },
+  });
+  const result = await portal.checkUpdate();
+  assert.equal(result.latest, '1.3.5-beta.2');
+  assert.equal(result.update, true);
+  assert.equal(result.asset, false);
+});
+
 test('iOS honors explicit study commands and theme changes without fetching portal data', async () => {
   const { portal, methods } = mobile({
     theme({ mode }) { assert.equal(mode, 'dark'); },

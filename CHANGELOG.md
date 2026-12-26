@@ -1,14 +1,28 @@
 # Changelog / История изменений
 
-## 1.3.5 — Release candidate / Кандидат на выпуск
+## 1.3.5-beta.1 — 2026-12-26
 
-**English**
-- Android and iOS draw the app background behind visible system controls. Classic and Liquid Glass keep controls clear of screen edges and cutouts.
-- An experimental iOS 17+ build shares the mobile interface. The [unsigned IPA](docs/IOS.md) requires your own signing identity and profile. iPhone testing is pending.
+## English
 
-**Русский**
-- На Android и iOS фон приложения продолжается под видимыми системными панелями. В классическом стиле и Liquid Glass элементы управления учитывают края и вырезы экрана.
-- Экспериментальная сборка для iOS 17+ использует общий мобильный интерфейс. Для установки [IPA без подписи](docs/IOS.md#установка-на-ios) нужны свой сертификат и профиль. Проверка на iPhone ещё не завершена.
+**UlSU Portal 1.3.5 Beta 1** introduces an experimental iOS 17+ port. On Android and iOS, Classic and Liquid Glass now extend behind the system bars. The clock, connectivity indicators and navigation controls remain visible. Headers, dialogs and bottom navigation account for cutouts and the keyboard.
+
+- **iPhone** — The arm64 device IPA is **unsigned**. [Sign it yourself with ESign or a comparable tool](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/blob/v1.3.5-beta.1/docs/IOS.md) using your own valid certificate and matching provisioning profile. This is a sideloading beta outside the App Store and TestFlight. Signing, renewal and expiry are external to UlSU Portal.
+- **Validation limits** — Physical iPhone installation, ESign compatibility, live portal login and session recovery remain unverified. iOS checks messages in the foreground only. Scheduled background alerts, the Android timetable widget and live quiz suggestions are unavailable on iOS. Optional GigaChat practice and study features still need live testing. Use the portal itself for real quizzes and submissions.
+- **Android** — The signed APK updates public v1.3.4 in place. The earlier internal 1.3.5 candidate has a higher version code. Android will reject this beta over that build. Keep your data and wait for a higher build if you installed that candidate.
+- **Desktop** — Choose the Windows installer or the Mac build for Intel (x64) or Apple Silicon (arm64). The Windows installer is unsigned and the Mac builds are ad hoc signed and unnotarized.
+
+Check the downloaded file against `SHA256SUMS.txt` before installing or signing. [Stable downloads](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest) remain separate.
+
+## Русский
+
+**UlSU Portal 1.3.5 Бета 1** — первая экспериментальная версия для iOS 17 и новее. На Android и iOS фон классического интерфейса и Liquid Glass продолжается под системными панелями. Часы, индикаторы связи и элементы навигации остаются видимыми. Заголовки, диалоги и нижняя панель учитывают вырезы экрана и клавиатуру.
+
+- **iPhone** — IPA для устройств arm64 поставляется **без подписи**. [Подпишите его самостоятельно в ESign или аналогичном приложении](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/blob/v1.3.5-beta.1/docs/IOS.md#установка-на-ios) с помощью своего действующего сертификата и подходящего профиля подготовки. Бета устанавливается вне App Store и TestFlight. Подпись, продление и срок действия сертификата зависят от выбранного способа установки.
+- **Ограничения** — Установка на реальный iPhone, совместимость с ESign, вход на портал и восстановление сессии ещё не проверены. На iOS сообщения проверяются только при активном приложении. Фоновые уведомления по расписанию, виджет Android и подсказки во время реального теста недоступны. Помощник GigaChat для тренировки и учёбы требует проверки с подключённым аккаунтом. Проходите тесты и отправляйте задания на самом портале.
+- **Android** — Подписанный APK обновляет публичную версию 1.3.4 без переустановки. У предыдущей внутренней сборки 1.3.5 код версии выше. Поверх неё Android установить бету не даст. Чтобы сохранить данные, дождитесь сборки с более высоким кодом.
+- **Компьютер** — Выберите установщик Windows либо сборку для Mac с Intel (x64) или Apple Silicon (arm64). Установщик Windows без подписи. У сборок macOS локальная подпись ad hoc, проверку Apple они не проходили.
+
+Перед установкой или подписью сверьте хеш файла с `SHA256SUMS.txt`. [Стабильная версия](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/latest) доступна отдельно.
 
 ## 1.3.4 — 2026-12-21
 
