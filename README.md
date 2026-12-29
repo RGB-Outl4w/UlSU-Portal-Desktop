@@ -63,7 +63,7 @@ Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-P
 | Mac with Intel, macOS 13+ | `ULSU-Portal-Desktop-<version>-x64.dmg` |
 | Android 10+ phone | `ULSU-Portal-Android-<version>.apk` |
 
-**[Download Beta 2 for all platforms](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.2)** · **iOS 17+ (experimental).** [Sign and sideload the IPA](docs/IOS.md) with your own identity. iPhone validation is pending.
+**[Download Beta 2 for all platforms](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.2)** · **iOS 17+ (experimental).** [Sign and sideload the IPA](docs/IOS.md) with your own identity. A tester successfully signed the iOS beta with ESign and installed it on a physical iPhone. Live sign-in and session recovery in Beta 2 still need verification.
 
 Not sure which Mac you have?  → **About This Mac** → **Chip**.
 
