@@ -3998,6 +3998,42 @@ $('#glass-opacity input').addEventListener('change', (event) => {
   applyStyle('glass');
 });
 
+// Keep the saved choice independent of the OS motion preference and app visibility.
+function setupSnow() {
+  const options = $('#snow-options');
+  const layer = $('#snowfall');
+  const saved = pref('snow');
+  const choice = [...options.querySelectorAll('input')].find(input => input.value === saved);
+  (choice || options.querySelector('[value=both]')).checked = true;
+
+  function update() {
+    const mode = options.querySelector(':checked').value;
+    const falling = mode === 'falling' || mode === 'both';
+    document.documentElement.toggleAttribute('data-winter', mode === 'static' || mode === 'both');
+    $('#snow-paused').hidden = !falling || !calm.matches;
+    layer.hidden = !falling || calm.matches || document.hidden;
+    if (layer.hidden) {
+      layer.replaceChildren();
+    } else if (!layer.childElementCount) {
+      // Stagger a fixed number of small transform animations, with no frame loop.
+      for (let i = 0; i < 18; i++) {
+        const flake = i % 3 ? h('span') : icon('snowflake');
+        flake.style.left = (i + .5) * 100 / 18 + '%';
+        flake.style.animationDuration = (13 + (i * 3) % 8) + 's';
+        flake.style.animationDelay = -(i * 7.3 % 17) + 's';
+        layer.append(flake);
+      }
+    }
+  }
+  options.addEventListener('change', event => {
+    pref('snow', event.target.value);
+    update();
+  });
+  calm.addEventListener('change', update);
+  document.addEventListener('visibilitychange', update);
+  update();
+}
+
 // Below 1100 px (a tablet held upright, a small window) the sidebar starts collapsed to icons, so the
 // content keeps its width; toggling there doesn't change the saved choice for wide screens.
 const narrowMq = matchMedia('(min-width: 760px) and (max-width: 1099px)');
@@ -4127,6 +4163,7 @@ if (pref('collapsed') || narrowMq.matches) document.body.classList.add('collapse
 setAccent(ACCENTS.includes(pref('accent')) ? pref('accent') : ACCENTS[0]);
 $('#glass-opacity input').checked = pref('glassOpaque') === '1';
 applyStyle(pref('interfaceStyle'));
+setupSnow();
 translateStatic();
 macLabels();
 setupLang();
