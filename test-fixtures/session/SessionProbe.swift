@@ -21,6 +21,7 @@ import WebKit
     }
 
     func run(_ phase: String) async -> String {
+        if phase == "style" { return await checkStyle() }
         let store = data.httpCookieStore
         let url = URL(string: "https://portal.ulsu.ru/")!
         func sample(_ value: String, _ extra: String = "") -> HTTPCookie {
@@ -50,6 +51,52 @@ import WebKit
             await store.setCookie(rotated)
         }
         guard let saved = await store.allCookies().first, !saved.isSessionOnly else { return "not persistent" }
+        return "ok"
+    }
+
+    func checkStyle() async -> String {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        PortalLoginStyle.install(on: config)
+        let web = WKWebView(frame: UIScreen.main.bounds, configuration: config)
+        window?.rootViewController?.view.addSubview(web)
+        for (index, path) in ["/login/index.php", "/local/loginwait/index.php", "/my/", "/course/login.php", "/login/index.php"].enumerated() {
+            let origin = index == 4 ? "https://example.invalid" : "https://portal.ulsu.ru"
+            let url = URL(string: origin + path)!
+            let example = index == 1
+                ? #"<div id="loginwait-root"><p>MAX</p><input type="tel" placeholder="Code"><p><button class="loginwait-confirm-btn">Confirm</button></p></div>"#
+                : #"<input type="text" placeholder="Username"><p><input type="password" placeholder="Password"></p><button type="submit">Sign in</button>"#
+            let page = """
+            <html><head><title>case\(index)</title><meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>* { box-sizing:border-box } input,button { width:100% }</style></head>
+            <body class="lang-en"><div class="s-login-box"><div class="login-box"><div class="login-box-block">
+            <form id="login" method="post" action="/login/index.php">\(example)</form>
+            </div></div></div></body></html>
+            """
+            web.loadHTMLString(page, baseURL: url)
+            for _ in 0..<150 {
+                if web.title == "case\(index)" && !web.isLoading { break }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            guard web.title == "case\(index)" else { return "fixture navigation" }
+            let check = """
+            (() => {
+              const form = document.getElementById('login');
+              if (form.method !== 'post' || form.getAttribute('action') !== '/login/index.php') return false;
+              const styled = !!document.getElementById('ulp-login');
+              if (\(index) >= 2) return !styled;
+              return styled && getComputedStyle(form).borderRadius === '18px' &&
+                ['rgb(13, 69, 202)', 'rgb(91, 127, 240)'].includes(
+                  getComputedStyle(document.querySelector('button')).backgroundColor);
+            })()
+            """
+            guard (try? await web.evaluateJavaScript(check)) as? Bool == true else { return "style case \(index)" }
+            if index < 2 {
+                guard let image = try? await web.takeSnapshot(configuration: nil),
+                      let png = image.pngData() else { return "snapshot" }
+                try! png.write(to: URL.documentsDirectory.appendingPathComponent("fixture-\(index).png"))
+            }
+        }
         return "ok"
     }
 }

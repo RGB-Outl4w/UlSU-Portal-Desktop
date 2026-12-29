@@ -62,6 +62,7 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
         self.login = login
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
+        PortalLoginStyle.install(on: config)
         browser = WKWebView(frame: .zero, configuration: config)
         super.init(nibName: nil, bundle: nil)
     }

@@ -7,7 +7,8 @@ device=$(xcrun simctl create "Portal session test" com.apple.CoreSimulator.SimDe
 trap 'xcrun simctl delete "$device"; rm -rf "$tmp"' EXIT
 xcrun simctl boot "$device"
 app="$tmp/SessionProbe.app"
-mkdir "$app"
+mkdir -p "$app/public"
+cp ios/App/App/public/login.css "$app/public/"
 id=local.ulportal.SessionProbe
 cat > "$app/Info.plist" <<EOF
 <plist version="1.0"><dict>
@@ -22,12 +23,12 @@ cat > "$app/Info.plist" <<EOF
 </dict></plist>
 EOF
 xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
-  ios/App/App/PortalSession.swift test-fixtures/session/SessionProbe.swift -o "$app/SessionProbe"
+  ios/App/App/PortalSession.swift ios/App/App/PortalLoginStyle.swift test-fixtures/session/SessionProbe.swift -o "$app/SessionProbe"
 codesign --force --sign - "$app"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 data=$(xcrun simctl get_app_container "$device" "$id" data)
-for phase in login rotate logout empty; do
+for phase in login rotate logout empty style; do
   xcrun simctl launch "$device" "$id" "$phase"
   file="$data/Documents/$phase"
   for i in {1..45}; do test ! -f "$file" || break; sleep 1; done
@@ -35,3 +36,4 @@ for phase in login rotate logout empty; do
   test "$(cat "$file")" = ok
   xcrun simctl terminate "$device" "$id"
 done
+cp "$data/Documents/fixture-0.png" "$data/Documents/fixture-1.png" "$RUNNER_TEMP/"

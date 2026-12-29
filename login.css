@@ -1,5 +1,5 @@
 /* The portal's own sign-in pages (password, then the MAX code), dressed in the app's look. Injected by
-   main.js (desktop sign-in window) and UlPortalPlugin.java (Android) on sign-in paths only. Only colours,
+   main.js (desktop), UlPortalPlugin.java (Android) and PortalLoginStyle.swift (iOS) on sign-in paths only. Only colours,
    sizes and the header change: the form, its fields and where they are sent stay the portal's own.
    The logo is logo.svg with its text as outlines (no font needed). */
 :root {
