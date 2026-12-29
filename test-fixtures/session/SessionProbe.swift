@@ -34,7 +34,12 @@ import WebKit
         if phase == "login" {
             guard prior.isEmpty, PortalSession.persistent(sample("explicit", "; Max-Age=60")) == nil,
                   PortalSession.persistent(sample("", "; Max-Age=0")) == nil else { return "expiry policy" }
+            guard PortalSession.persistent(sample("first")) != nil else { return "source conversion" }
             await store.setCookie(sample("first"))
+            guard let stored = await store.allCookies().first else { return "fixture missing" }
+            guard stored.domain == "portal.ulsu.ru", stored.path == "/", stored.isSecure else { return "scope" }
+            guard stored.isSessionOnly, stored.expiresDate == nil else { return "source expiry" }
+            guard PortalSession.persistent(stored) != nil else { return "WebKit conversion" }
             await PortalSession.persistCurrent(in: store)
         } else {
             guard prior.count == 1, let cookie = prior.first else { return "missing after restart" }
