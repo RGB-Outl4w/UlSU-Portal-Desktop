@@ -1,6 +1,6 @@
 {
   "name": "ulportal",
-  "version": "1.3.5-beta.2",
+  "version": "1.3.5-beta.3",
   "description": "Unofficial desktop client for portal.ulsu.ru (Ulyanovsk State University)",
   "author": "Maksim Surgutskii",
   "license": "MIT",
@@ -110,7 +110,7 @@
     },
     "mac": {
       "bundleShortVersion": "1.3.5",
-      "bundleVersion": "137",
+      "bundleVersion": "138",
       "target": [
         {
           "target": "dmg",

@@ -97,8 +97,8 @@ public class UlPortalPlugin extends Plugin {
             }
 
             @JavascriptInterface
-            public void save(String json) {
-                prefs.edit().putString("localStorage", json).commit();
+            public boolean save(String json) {
+                return prefs.edit().putString("localStorage", json).commit();
             }
         }, "UlPrefs");
         getActivity().getOnBackPressedDispatcher().addCallback(getActivity(), new OnBackPressedCallback(true) {

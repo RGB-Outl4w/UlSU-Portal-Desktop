@@ -374,6 +374,8 @@ const Study = (() => {
     let sessionExpired = false;
     const readMaterial = (url, signal) => {
       if (sessionExpired) fail('EXPIRED');
+      // Avoid opening more portal resources (which may mark them viewed) once full.
+      if (total >= budget) fail('BUDGET');
       return read(url, signal);
     };
     // One in flight keeps memory bounded on mobile and preserves the visible course order.
@@ -412,9 +414,22 @@ const Study = (() => {
 
   // Authentication headers, HTML attributes and request URLs never enter this function.
   // Also redact recognizable credentials accidentally pasted into displayed course text.
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
   const protect = (value) => String(value || '')
     .replace(/(?<![\p{L}\p{N}_])(sesskey|MoodleSession\w*|(?:access|refresh)[_-]?token|wstoken|password|passwd|authorization|max[ _-]?code|код\s*MAX|пароль)\s*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s&#;,<]+)/giu, '$1=[…]')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    .replace(/[&<>]/g, (char) => entities[char]);
+
+  // Edits to the task rebuild the preview with the same extracted records.
+  // Keep the escaped text only as long as its record, and recheck any edits.
+  const protectedTexts = new WeakMap();
+  function protectedText(material) {
+    const text = material.text;
+    const cached = protectedTexts.get(material);
+    if (cached && cached.text === text) return cached.value;
+    const value = protect(text);
+    protectedTexts.set(material, { text, value });
+    return value;
+  }
 
   function prompt({ course, topic, instruction, omitTitles }, materials, translate) {
     const lines = [
@@ -430,7 +445,7 @@ const Study = (() => {
       if (material.text) {
         const id = 'S' + ++sourceCount;
         citation = '[' + id + '] ';
-        lines.push('<material id="' + id + '">', '<title>' + name + '</title>', protect(material.text), '</material>');
+        lines.push('<material id="' + id + '">', '<title>' + name + '</title>', protectedText(material), '</material>');
       }
       if (material.status && material.status !== 'ok') {
         coverage.push(citation + name + ' — ' + translate(statuses[material.status] || statuses.invalid));

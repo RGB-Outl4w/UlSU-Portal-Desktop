@@ -36,6 +36,11 @@ let ses, mainWin, tray, sesskey, userid, loginPromise, quitting = false, lastOk 
 let portalQuizWindows;
 let declined = false; // the user closed the sign-in window: background reads must not reopen it
 let seen = null; // newest notification/message ids already known, so only new ones toast
+let sessionRevision = 0, resetting, loginWindow;
+
+function checkSession(revision) {
+  if (resetting || revision !== sessionRevision) throw new Error('SESSION_CHANGED');
+}
 
 // Main-process strings; the renderer tells us the UI language (setLang), remembered in lang.json.
 const LANG_FILE = () => path.join(app.getPath('userData'), 'lang.json');
@@ -69,49 +74,97 @@ const log = (msg) => fs.appendFileSync(path.join(app.getPath('userData'), 'sessi
 
 // Network failures (no connection, DNS, portal down) become one recognisable error for the renderer.
 async function net(url, opts) {
+  const revision = sessionRevision;
+  checkSession(revision);
+  let response;
   try {
-    return await ses.fetch(url, opts);
+    response = await ses.fetch(url, opts);
   } catch (e) {
     throw new Error(`OFFLINE: ${e.message}`);
   }
+  checkSession(revision);
+  return response;
 }
 
 // Disk copy of every read (pages and *_get_* AJAX calls), one JSON file per request, so views
 // open instantly and still work offline. mode 'cache' answers from disk only, as { at, data }.
 const CACHE_DIR = () => path.join(app.getPath('userData'), 'cache');
+const CLEAR_PENDING = () => path.join(app.getPath('userData'), 'cache-clear.pending');
 const PREFS_FILE = () => path.join(app.getPath('userData'), 'prefs.json');
 const ALERTS_FILE = () => path.join(app.getPath('userData'), 'alerts.json');
 const OPEN_DIR = () => path.join(app.getPath('userData'), 'opened'); // files handed to the system app; apart, they can be locked
-const clearDisk = async () => {
-  await fs.promises.rm(CACHE_DIR(), { recursive: true, force: true });
-  await fs.promises.rm(OPEN_DIR(), { recursive: true, force: true }).catch(() => {}); // still open in PowerPoint: stays until the next clear
-};
+const cacheFile = key => path.join(CACHE_DIR(), `${crypto.createHash('sha1').update(JSON.stringify(key)).digest('hex')}.json`);
+const cacheWrites = new Map();
+const slideWrites = new Map();
+let cacheRevision = 0, clearing, previousOwner, cacheAvailable = true;
+
+// Invalidate outstanding fetches immediately. Drain only local writes, never wait on the network.
+function clearDisk() {
+  const revision = ++cacheRevision;
+  // A locked directory must not make old snapshots readable after an unsuccessful logout.
+  cacheAvailable = false;
+  // Keep the marker outside the directory being removed. A failed or interrupted
+  // logout must not make the previous account's snapshots readable on restart.
+  try { fs.writeFileSync(CLEAR_PENDING(), ''); } catch { /* still try to remove the cache */ }
+  for (const controller of slideWrites.keys()) controller.abort();
+  const pending = Promise.allSettled([clearing, ...cacheWrites.values(), ...slideWrites.values()]).then(async () => {
+    await fs.promises.rm(CACHE_DIR(), { recursive: true, force: true, maxRetries: 2 });
+    if (revision === cacheRevision) {
+      fs.rmSync(CLEAR_PENDING(), { force: true });
+      cacheAvailable = true;
+    }
+    await fs.promises.rm(OPEN_DIR(), { recursive: true, force: true }).catch(() => {}); // locked until the next clear
+  }).finally(() => { if (clearing === pending) clearing = null; });
+  clearing = pending;
+  return pending;
+}
+
+function saveCache(file, data, revision) {
+  // Skip redundant queued copies. Readers see a complete old or new snapshot.
+  const write = Promise.all([clearing, cacheWrites.get(file)]).then(async () => {
+    if (!cacheAvailable || revision !== cacheRevision || cacheWrites.get(file) !== write) return;
+    await fs.promises.mkdir(CACHE_DIR(), { recursive: true });
+    if (revision !== cacheRevision || cacheWrites.get(file) !== write) return;
+    await fs.promises.writeFile(file + '.tmp', JSON.stringify({ at: Date.now(), data }));
+    await fs.promises.rename(file + '.tmp', file);
+  }).catch(() => log('cache write failed')).finally(() => {
+    if (cacheWrites.get(file) === write) cacheWrites.delete(file);
+  });
+  cacheWrites.set(file, write);
+}
+
 async function cached(key, fetcher, mode) {
-  const file = path.join(CACHE_DIR(), `${crypto.createHash('sha1').update(JSON.stringify(key)).digest('hex')}.json`);
+  const session = sessionRevision, revision = cacheRevision;
+  checkSession(session);
+  const file = cacheFile(key);
   if (mode === 'cache') {
+    if (!cacheAvailable) throw new Error('NOCACHE');
     const hit = await fs.promises.readFile(file, 'utf8').catch(() => null);
-    if (!hit) throw new Error('NOCACHE');
+    checkSession(session);
+    if (revision !== cacheRevision || !hit) throw new Error('NOCACHE');
     return JSON.parse(hit);
   }
   const data = await fetcher();
-  fs.promises.mkdir(CACHE_DIR(), { recursive: true })
-    .then(() => fs.promises.writeFile(file, JSON.stringify({ at: Date.now(), data })))
-    .catch((e) => log(`cache write failed: ${e.message}`));
+  checkSession(session);
+  if (revision === cacheRevision) saveCache(file, data, revision);
   return data;
 }
 
 // Real portal login page: user types login/password and waits for the MAX code countdown.
 // We never touch the form, only watch for landing on a logged-in page outside login/2FA paths.
 function login() {
+  const revision = sessionRevision;
+  checkSession(revision);
   if (loginPromise) return loginPromise;
   if (declined) return Promise.reject(new Error(t('Вход отменён')));
-  loginPromise = new Promise((resolve, reject) => {
+  const pending = new Promise((resolve, reject) => {
     const visible = mainWin?.isVisible();
     const win = new BrowserWindow({
       width: 520, height: 760, parent: visible ? mainWin : undefined, modal: !!visible,
       title: t('Вход в портал УлГУ'), autoHideMenuBar: true,
       webPreferences: { partition: PARTITION },
     });
+    loginWindow = win;
     let done = false;
     const leaving = (url) => url.startsWith(`${BASE}/`) && !/login|auth|mfa/i.test(new URL(url).pathname);
     // After the MAX code the portal may land on a bare file (raw text on black): hide before it can show.
@@ -128,10 +181,12 @@ function login() {
       }
     });
     const ok = async () => {
+      if (done || revision !== sessionRevision) return;
       done = true; lastOk = Date.now(); log('logged in'); setSession('ok'); win.close();
       // The sign-in page's RU | EN switch sets the whole session's language; the app reads pages in Russian.
       await net(`${BASE}/my/?lang=ru`).catch(() => {});
       await ses.cookies.flushStore().catch(() => {});
+      if (revision !== sessionRevision) return reject(new Error('SESSION_CHANGED'));
       resolve();
       if (!quitting) mainWin?.webContents.send('signed-in');
     };
@@ -139,7 +194,9 @@ function login() {
       const url = win.webContents.getURL();
       if (done) return;
       if (!leaving(url)) return reveal(); // not the portal (offline page) or still logging in
-      if (await win.webContents.executeJavaScript("document.body.classList.contains('notloggedin')")) return reveal();
+      const guest = await win.webContents.executeJavaScript("document.body.classList.contains('notloggedin')").catch(() => true);
+      if (done || win.isDestroyed()) return;
+      if (guest) return reveal();
       ok();
     });
     // After sign-in Moodle opens the URL that asked for it. A file (e.g. sync.json) comes as a download,
@@ -148,31 +205,70 @@ function login() {
     ses.on('will-download', onDownload);
     win.on('closed', () => {
       ses.off('will-download', onDownload);
-      loginPromise = null;
+      if (loginWindow === win) loginWindow = null;
       if (done) return;
+      done = true;
+      if (revision !== sessionRevision) return reject(new Error('SESSION_CHANGED'));
       declined = true;
       if (!quitting) setSession('expired'); // on quit the main window may be gone already
       reject(new Error(t('Вход отменён')));
     });
     guardOffline(win);
     win.loadURL(`${BASE}/login/index.php`);
-  });
-  return loginPromise;
+  }).finally(() => { if (loginPromise === pending) loginPromise = null; });
+  loginPromise = pending;
+  return pending;
 }
 
 // Moodle under maintenance answers 503 or its "maintenance" page layout; treated like being offline
 // (saved copies + a bar), never as "not logged in".
 const isMaintenance = (status, html) => status === 503 || /<body[^>]*\bpagelayout-maintenance\b/.test(html);
 
-async function get(p) {
+// A dashboard fetch can be needed by several independent views and to bootstrap AJAX.
+// Share only concurrent reads. Explicit live GETs and every other path remain independent.
+let dashboardRead;
+function get(p, live = false) {
+  if (live || p !== '/my/') return requestPage(p);
+  if (dashboardRead?.session === sessionRevision && dashboardRead.cache === cacheRevision) return dashboardRead.result;
+  const read = { session: sessionRevision, cache: cacheRevision };
+  read.result = requestPage(p).finally(() => { if (dashboardRead === read) dashboardRead = null; });
+  dashboardRead = read;
+  return read.result;
+}
+
+// A course or discussion can contain other people's data-userid attributes.
+const pageOwner = (html, personal) => Number(html.match(/\bM\.cfg\s*=\s*\{[^;]*?"userid"\s*:\s*"?(\d+)/)?.[1] ||
+  html.match(/<body\b[^>]*\bdata-userid="(\d+)"/i)?.[1] ||
+  (personal && html.match(/data-userid="(\d+)"/)?.[1]));
+
+async function requestPage(p) {
+  const revision = sessionRevision;
   // session.fetch leaves res.url empty, so detect the login redirect by page content.
   const res = await net(BASE + p);
   const html = await res.text();
+  checkSession(revision);
   if (isMaintenance(res.status, html)) throw new Error('MAINTENANCE');
-  if (/<body[^>]*\bnotloggedin\b/.test(html)) { await login(); return get(p); }
+  if (/<body[^>]*\bnotloggedin\b/.test(html)) {
+    await login();
+    checkSession(revision);
+    return requestPage(p);
+  }
+  const id = pageOwner(html, /^\/my\/(?:[?#]|$)/.test(p));
+  if (id && id !== userid) {
+    // A saved dashboard is evidence of a past cache owner, never a live login.
+    const saved = userid || await previousOwner;
+    checkSession(revision);
+    const owner = userid || saved;
+    if (owner && owner !== id) {
+      await resetAccount();
+      if (!quitting) mainWin?.webContents.reload();
+      throw new Error('SESSION_CHANGED');
+    }
+    if (!userid) setTimeout(() => {
+      if (revision === sessionRevision && id === userid) poll();
+    }, 2000);
+  }
   sesskey = html.match(/"sesskey":"(\w+)"/)?.[1] || sesskey;
-  const id = Number(html.match(/data-userid="(\d+)"/)?.[1]);
-  if (id && !userid) setTimeout(poll, 2000); // first unread counts right after login/startup
   userid = id || userid;
   return html;
 }
@@ -181,17 +277,26 @@ async function get(p) {
 // the Lax session cookie isn't sent there (it lands on the login page); fetching here sends it.
 // ponytail: whole file in memory; stream through a custom protocol if big videos show up.
 async function file(url) {
+  const revision = sessionRevision;
   const res = await fileReply(url);
-  return { type: res.headers.get('content-type') || '', bytes: new Uint8Array(await res.arrayBuffer()) };
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  checkSession(revision);
+  return { type: res.headers.get('content-type') || '', bytes };
 }
 
 // The portal's reply with the file still unread; its sign-in page signs in and asks again.
 async function fileReply(url) {
+  const revision = sessionRevision;
   if (!url.startsWith(`${BASE}/`)) throw new Error('not a portal file');
   const res = await net(url);
   if ((res.headers.get('content-type') || '').startsWith('text/html')) {
     const html = await res.text();
-    if (/<body[^>]*\bnotloggedin\b/.test(html)) { await login(); return fileReply(url); }
+    checkSession(revision);
+    if (/<body[^>]*\bnotloggedin\b/.test(html)) {
+      await login();
+      checkSession(revision);
+      return fileReply(url);
+    }
     throw new Error(t('Портал вернул страницу вместо файла'));
   }
   return res;
@@ -200,7 +305,19 @@ async function fileReply(url) {
 // Study requests use the same partition and cookies as the reader. Keep this path uncached
 // and check redirects before following them, including redirects from pluginfile.php.
 let studyRequest;
+function studyBytes(chunks, size) {
+  // Allocate just the IPC payload, with no second full-size Buffer or pooled padding.
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 function studyRead(id, value) {
+  checkSession(sessionRevision);
   const url = StudySource.url(value);
   if (!url || studyRequest) throw new Error('STUDY_INVALID');
   const htmlLimit = 2 * 1024 * 1024;
@@ -211,7 +328,7 @@ function studyRead(id, value) {
     const request = electronNet.request({ url, session: ses, useSessionCookies: true, redirect: 'manual' });
     request.setHeader('Cache-Control', 'no-store, no-cache');
     const finish = (error, reply) => {
-      if (studyRequest?.id !== id) return;
+      if (studyRequest !== active) return;
       clearTimeout(timeout);
       studyRequest = null;
       if (error) {
@@ -223,14 +340,17 @@ function studyRead(id, value) {
       }
     };
     const timeout = setTimeout(() => finish('OFFLINE'), 35000);
-    studyRequest = { id, cancel: () => finish('CANCELLED') };
+    const active = { id, cancel: () => finish('CANCELLED') };
+    studyRequest = active;
     request.on('redirect', (_status, _method, target) => {
+      if (studyRequest !== active) return;
       if (/^https:\/\/portal\.ulsu\.ru\/(?:login|auth)\//i.test(target)) return finish('EXPIRED');
       if (StudySource.url(target) !== target || ++redirects > 5) return finish('MISSING');
       currentUrl = target;
       request.followRedirect();
     });
     request.on('response', (response) => {
+      if (studyRequest !== active) return;
       const { statusCode, headers } = response;
       if (statusCode === 401) return finish('EXPIRED');
       if (statusCode === 403) return finish('RESTRICTED');
@@ -247,13 +367,16 @@ function studyRead(id, value) {
       const chunks = [];
       let size = 0;
       response.on('data', (chunk) => {
+        if (studyRequest !== active) return;
         size += chunk.length;
         if (size > limit) return finish('LIMIT');
         chunks.push(chunk);
       });
       response.on('error', () => finish('OFFLINE'));
       response.on('aborted', () => finish('OFFLINE'));
-      response.on('end', () => finish(null, { url: currentUrl, type, bytes: new Uint8Array(Buffer.concat(chunks, size)) }));
+      response.on('end', () => {
+        if (studyRequest === active) finish(null, { url: currentUrl, type, bytes: studyBytes(chunks, size) });
+      });
     });
     request.on('error', () => finish('OFFLINE'));
     request.end();
@@ -267,11 +390,19 @@ function safeName(s) {
 }
 
 // Straight to disk, so a big video never sits in memory. A failed download leaves no half file behind.
-async function writeBody(res, target) {
-  const part = `${target}.part`;
+async function writeBody(res, target, signal) {
+  const part = signal ? path.join(OPEN_DIR(), `${crypto.randomUUID()}.part`) : `${target}.part`;
   try {
-    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(part));
-    await fs.promises.rename(part, target);
+    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(part), { signal });
+    try {
+      await fs.promises.rename(part, target);
+    } catch (e) {
+      // A presentation can be locked in PowerPoint. Never reopen an old user's copy.
+      if (!signal || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      target = part.slice(0, -5) + path.extname(target);
+      await fs.promises.rename(part, target);
+    }
+    return target;
   } catch (e) {
     await fs.promises.rm(part, { force: true });
     throw e;
@@ -383,24 +514,37 @@ function withExt(name, res) {
 }
 
 async function openLocal(url, name) {
-  const { type, bytes } = await file(url);
-  const ext = SLIDE_TYPES[type.split(';')[0].trim()];
-  if (!ext) throw new Error('not a presentation');
-  await fs.promises.mkdir(OPEN_DIR(), { recursive: true });
-  const target = path.join(OPEN_DIR(), safeName(name.replace(/\.\w{2,4}$/, '')) + ext);
-  await fs.promises.writeFile(target, bytes).catch((e) => { if (!fs.existsSync(target)) throw e; }); // already open: keep that copy
+  const revision = cacheRevision;
+  const res = await fileReply(url);
+  const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+  if (clearing) await clearing;
+  if (revision !== cacheRevision || !Object.hasOwn(SLIDE_TYPES, type)) {
+    res.body?.cancel().catch(() => {});
+    throw new Error(revision !== cacheRevision ? 'SESSION_CHANGED' : 'not a presentation');
+  }
+  const dest = path.join(OPEN_DIR(), safeName(name.replace(/\.\w{2,4}$/, '')) + SLIDE_TYPES[type]);
+  const controller = new AbortController();
+  const write = fs.promises.mkdir(OPEN_DIR(), { recursive: true })
+    .then(() => writeBody(res, dest, controller.signal))
+    .finally(() => slideWrites.delete(controller));
+  slideWrites.set(controller, write);
+  const target = await write;
+  if (revision !== cacheRevision) throw new Error('SESSION_CHANGED');
   const err = await shell.openPath(target);
   if (err) throw new Error(err);
 }
 
 // Upload into a Moodle draft area (personal files); the caller then saves the files form to commit it.
 async function upload({ itemid, filepath, name, bytes }) {
+  const revision = sessionRevision;
   if (!sesskey) await get('/my/');
+  checkSession(revision);
   const form = new FormData();
   for (const [k, v] of Object.entries({ sesskey, repo_id: '4', itemid, savepath: filepath, title: name, overwrite: '0', author: '', license: 'allrightsreserved' })) form.append(k, v);
   form.append('repo_upload_file', new Blob([bytes]), name);
   const res = await net(`${BASE}/repository/repository_ajax.php?action=upload`, { method: 'POST', body: form });
   const r = await res.json();
+  checkSession(revision);
   if (r.error) throw new Error(r.error);
   return r;
 }
@@ -494,12 +638,17 @@ async function installUpdate() {
 
 // Form POST to a portal page (e.g. manual completion toggle); sesskey is added here.
 async function post(p, fields) {
+  const revision = sessionRevision;
   if (!sesskey) await get('/my/');
+  checkSession(revision);
   const res = await net(BASE + p, { method: 'POST', body: new URLSearchParams({ ...fields, sesskey }) });
-  return res.text();
+  const text = await res.text();
+  checkSession(revision);
+  return text;
 }
 
 async function call(methodname, args, signal) {
+  const revision = sessionRevision;
   const res = await net(`${BASE}/lib/ajax/service.php?sesskey=${sesskey}&info=${methodname}`, {
     method: 'POST',
     signal,
@@ -507,17 +656,32 @@ async function call(methodname, args, signal) {
     body: JSON.stringify([{ index: 0, methodname, args }]),
   });
   const text = await res.text();
+  checkSession(revision);
   if (isMaintenance(res.status, text)) throw new Error('MAINTENANCE');
   return JSON.parse(text)[0];
 }
 
 async function ajax(methodname, args, retried) {
+  const revision = sessionRevision;
   if (!sesskey) await get('/my/');
+  checkSession(revision);
+  const key = sesskey;
   const r = await call(methodname, args);
+  checkSession(revision);
   if (!r.error) return r.data;
   const code = r.exception?.errorcode || r.errorcode;
   if (code === 'sitemaintenance') throw new Error('MAINTENANCE');
-  if (!retried && RELOGIN.includes(code)) { sesskey = null; await get('/my/'); return ajax(methodname, args, true); }
+  if (!retried && RELOGIN.includes(code)) {
+    const expired = sesskey === key;
+    if (expired) sesskey = null;
+    if (!/_get_/.test(methodname) && methodname !== 'core_message_message_search_users') {
+      if (expired) setSession('expired');
+      throw new Error(code); // sending, deleting and other actions require a new user decision
+    }
+    if (!sesskey) await get('/my/');
+    checkSession(revision);
+    return ajax(methodname, args, true);
+  }
   throw new Error(r.exception?.message || code);
 }
 
@@ -550,6 +714,41 @@ const readJson = (file) => {
 };
 let alertCheck, alertsEpoch = 0;
 let lastGradeCheck = null;
+// Explicit logout also clears cookies. Switching owners after a successful sign-in
+// keeps that new session, but invalidates the previous account's requests and files.
+async function resetAccount(flushCookies) {
+  if (resetting) await resetting;
+  const key = sesskey;
+  sessionRevision++;
+  sesskey = userid = previousOwner = seen = lastGradeCheck = alertCheck = null;
+  alertsEpoch++;
+  declined = false;
+  studyRequest?.cancel();
+  loginWindow?.destroy();
+  loginPromise = null;
+  const removeLocal = Promise.all([
+    clearDisk(),
+    fs.promises.rm(ALERTS_FILE(), { force: true }).catch(() => {}),
+    fs.promises.rm(ALERTS_FILE() + '.tmp', { force: true }).catch(() => {}),
+  ]);
+  const removeSession = async () => {
+    if (!flushCookies) return;
+    if (key) await ses.fetch(BASE + '/login/logout.php?sesskey=' + key).catch(() => {});
+    // Keep localStorage for settings (layout, theme).
+    await ses.clearStorageData({ storages: ['cookies', 'filesystem', 'indexdb', 'shadercache', 'serviceworkers', 'cachestorage'] });
+    await flushCookies();
+    log('logged out');
+  };
+  resetting = Promise.allSettled([removeLocal, removeSession()]).then(results => {
+    const failed = results.find(item => item.status === 'rejected');
+    if (failed) {
+      if (!cacheAvailable && !quitting) mainWin?.webContents.reload();
+      throw failed.reason;
+    }
+  }).finally(() => { resetting = null; });
+  return resetting;
+}
+
 function pollAlerts(account, key) {
   if (alertCheck || !Notification.isSupported()) return;
   const settings = readJson(PREFS_FILE());
@@ -606,22 +805,36 @@ function pollAlerts(account, key) {
       commit({ ...state, grades: snapshot });
       if (count) toast(t('Обновились оценки'), t('Курсов с изменениями оценок: {0}.', count), 'grades');
     }
-  })().catch(() => {}).finally(() => { alertCheck = null; });
+  })().catch(() => {}).finally(() => { if (epoch === alertsEpoch) alertCheck = null; });
 }
 
 // Checks unread notifications/messages; doubles as the keepalive that stops Moodle's idle timeout.
 // Never opens the login window: a dead session is only logged; the next view load asks to log in.
 // First run only records what exists, so old items don't toast on startup.
-async function poll() {
-  if (!sesskey || !userid || loginPromise) return null;
-  const account = userid;
-  const key = sesskey;
+let activePoll;
+function poll(afterMutation = false) {
+  if (!sesskey || !userid || loginPromise || resetting) return Promise.resolve(null);
+  const current = activePoll;
+  if (current && current.account === userid && current.key === sesskey && current.revision === sessionRevision) {
+    if (afterMutation !== true) return current.result;
+    // A write may have finished after the server read the old counts. Refresh once more.
+    return current.refresh ||= current.result.then(() =>
+      current.account === userid && current.revision === sessionRevision ? poll() : null);
+  }
+  const task = { account: userid, key: sesskey, revision: sessionRevision };
+  task.result = runPoll(task).finally(() => { if (activePoll === task) activePoll = null; });
+  activePoll = task;
+  return task.result;
+}
+
+async function runPoll({ account, key, revision }) {
   try {
+    const signal = AbortSignal.timeout(20_000);
     const [notes, convs] = await Promise.all([
-      call('message_popup_get_popup_notifications', { useridto: userid, newestfirst: true, limit: 10, offset: 0 }),
-      call('core_message_get_conversations', { userid, limitfrom: 0, limitnum: 20 }),
+      call('message_popup_get_popup_notifications', { useridto: userid, newestfirst: true, limit: 10, offset: 0 }, signal),
+      call('core_message_get_conversations', { userid, limitfrom: 0, limitnum: 20 }, signal),
     ]);
-    if (userid !== account || sesskey !== key) return null;
+    if (revision !== sessionRevision || userid !== account || sesskey !== key) return null;
     const dead = [notes, convs].find((r) => r.error);
     if (dead) {
       const code = dead.exception?.errorcode || dead.errorcode;
@@ -655,6 +868,7 @@ async function poll() {
     pollAlerts(account, key);
     return unread;
   } catch (e) {
+    if (revision !== sessionRevision || userid !== account || sesskey !== key) return null;
     if (/MAINTENANCE/.test(e.message)) setSession('maintenance');
     log(`poll failed: ${e.message}`); // offline; keep sesskey and retry next tick
     return null;
@@ -762,6 +976,10 @@ app.on('activate', () => mainWin && showMain()); // macOS: Dock icon click bring
 
 app.whenReady().then(() => {
   ses = session.fromPartition(PARTITION);
+  previousOwner = fs.existsSync(CLEAR_PENDING())
+    ? clearDisk().catch(() => null)
+    : fs.promises.readFile(cacheFile(['get', '/my/']), 'utf8')
+      .then(text => pageOwner(JSON.parse(text).data, true)).catch(() => null);
   try { lang = JSON.parse(fs.readFileSync(LANG_FILE(), 'utf8')); } catch { lang = app.getLocale().startsWith('ru') ? 'ru' : 'en'; }
   // Local-only evidence for reopen reports. A present cookie does not prove
   // that Moodle still accepts it. Never log the cookie, user, URL or error.
@@ -776,7 +994,7 @@ app.whenReady().then(() => {
     if (win && win !== mainWin && !win.isVisible()) item.once('done', () => win.destroy()); // see quietPopups
   });
   // mode 'live': no disk copy (portal endpoints that change things over GET, e.g. /CDO/lib.php?API=sendQ)
-  ipcMain.handle('get', (_e, p, mode) => (mode === 'live' ? get(p) : cached(['get', p], () => get(p), mode)));
+  ipcMain.handle('get', (_e, p, mode) => (mode === 'live' ? get(p, true) : cached(['get', p], () => get(p), mode)));
   ipcMain.handle('download', (_e, url, name) => download(url, name));
   ipcMain.handle('saveData', (_e, name, data, files, dir) => saveData(name, data, files, dir));
   ipcMain.handle('savePdf', (_e, name, html) => savePdf(name, html));
@@ -855,7 +1073,7 @@ app.whenReady().then(() => {
   ipcMain.handle('ajax', (_e, m, a, mode) => (/_get_/.test(m) ? cached(['ajax', m, a], () => ajax(m, a), mode)
     : mode === 'cache' ? Promise.reject(new Error('NOCACHE')) : ajax(m, a)));
   ipcMain.handle('open', (_e, url) => open(url));
-  ipcMain.handle('poll', () => poll());
+  ipcMain.handle('poll', () => poll(true)); // renderer asks after marking things read
   ipcMain.handle('allowLogin', () => { declined = false; });
   // About screen: versions, bundled legal docs, data controls.
   ipcMain.handle('about', () => ({
@@ -871,11 +1089,17 @@ app.whenReady().then(() => {
   ipcMain.handle('installUpdate', () => installUpdate());
   // UI prefs mirror (preload.js / app.js pref()): written at once and atomically, read before the UI starts.
   const prefsFile = PREFS_FILE();
-  ipcMain.on('prefs-load', (e) => { e.returnValue = fs.existsSync(prefsFile) ? fs.readFileSync(prefsFile, 'utf8') : '{}'; });
+  let lastPersisted;
+  ipcMain.on('prefs-load', (e) => {
+    lastPersisted = fs.existsSync(prefsFile) ? fs.readFileSync(prefsFile, 'utf8') : undefined;
+    e.returnValue = lastPersisted ?? '{}';
+  });
   ipcMain.on('prefs-save', (_e, json) => {
+    if (json === lastPersisted) return;
     try {
       fs.writeFileSync(prefsFile + '.tmp', json);
       fs.renameSync(prefsFile + '.tmp', prefsFile);
+      lastPersisted = json;
     } catch (err) {
       log(`prefs write failed: ${err.message}`);
     }
@@ -887,25 +1111,8 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(appMenu());
     mainWin.setTitle(t('УлГУ · Портал студента'));
     await fs.promises.writeFile(LANG_FILE(), JSON.stringify(lang)).catch(() => {});
-  }); // renderer asks after marking things read
-  ipcMain.handle('logout', async () => {
-    // End the server session too, not just our cookie copy.
-    const key = sesskey;
-    sesskey = null;
-    userid = null;
-    seen = null;
-    declined = false;
-    alertsEpoch++;
-    lastGradeCheck = null;
-    await fs.promises.rm(ALERTS_FILE(), { force: true }).catch(() => {});
-    await fs.promises.rm(ALERTS_FILE() + '.tmp', { force: true }).catch(() => {});
-    if (key) await ses.fetch(BASE + '/login/logout.php?sesskey=' + key).catch(() => {});
-    // Not localStorage: it holds the settings (Сегодня layout, theme), which are not personal data of the portal.
-    await ses.clearStorageData({ storages: ['cookies', 'filesystem', 'indexdb', 'shadercache', 'serviceworkers', 'cachestorage'] });
-    await flushCookies();
-    await clearDisk(); // cached pages hold personal data
-    log('logged out');
   });
+  ipcMain.handle('logout', () => resetAccount(flushCookies));
 
   // Renderer picks system/light/dark; Mica, title bar buttons and prefers-color-scheme all follow nativeTheme.
   ipcMain.handle('theme', (_e, mode) => { nativeTheme.themeSource = mode; });

@@ -25,41 +25,54 @@ const weekday = (d) => cap(d.toLocaleDateString(LOCALE, { weekday: 'long' }));
 // Child lists may nest and hold null/false from conditionals; DOM append would print those as text.
 const clean = (list) => list.flat(Infinity).filter((k) => k != null && k !== '' && k !== false);
 
-// Portal reads. While fromDisk() runs a loader, they answer from the disk cache instead of the
-// network; the oldest copy used becomes the "данные от" time.
-// ponytail: one global flag; fine while disk loads are short and never overlap each other.
-let diskMode = false;
-let diskAt = Infinity;
-let staleAt = null; // set when a network read fell back to the disk copy (portal unreachable)
-const viaDisk = (call, onCache) => {
-  const mode = diskMode ? 'cache' : undefined;
-  return call(mode).then((r) => {
-    if (!mode) return r;
+// Scope cache mode and timestamps to a single load. A disk preview must never
+// redirect concurrent live reads or actions into the cache.
+let accountEpoch = 0;
+let navigation = 0;
+function makeReads(disk = false, valid = () => true) {
+  const reads = {
+    disk, at: null,
+    get: (path, onCache) => read((mode) => portal.get(path, mode), onCache),
+    ajax: (method, args) => read((mode) => portal.ajax(method, args, mode), null, /_get_/.test(method)),
+  };
+  async function read(call, onCache, cacheable = true) {
+    const epoch = accountEpoch;
+    const check = () => { if (!valid() || epoch !== accountEpoch) throw new Error('Superseded read'); };
+    check();
+    let copy, failure;
+    if (disk && !cacheable) throw new Error('NOCACHE');
+    if (disk) copy = await call('cache');
+    else {
+      try {
+        const data = await call();
+        check();
+        return data;
+      } catch (e) {
+        check();
+        if (!cacheable || !isOffline(e)) throw e;
+        failure = e;
+        copy = await call('cache').catch(() => { throw e; });
+      }
+    }
+    check();
     onCache?.();
-    diskAt = Math.min(diskAt, r.at);
-    return r.data;
-  }, async (e) => {
-    if (mode || !isOffline(e)) throw e;
-    const r = await call('cache').catch(() => { throw e; }); // no saved copy: still "offline"
-    onCache?.();
-    staleAt = Math.min(staleAt ?? Infinity, r.at);
-    offline(staleAt, e);
-    return r.data;
-  });
-};
-const pget = (path, onCache) => viaDisk((mode) => portal.get(path, mode), onCache);
-const pajax = (method, args) => viaDisk((mode) => portal.ajax(method, args, mode));
+    const at = reads === liveReads ? copy.at : Math.min(reads.at ?? Infinity, copy.at);
+    if (reads !== liveReads) reads.at = at;
+    if (failure) offline(at, failure);
+    return copy.data;
+  }
+  return reads;
+}
+const liveReads = makeReads();
+const { get: pget, ajax: pajax } = liveReads;
 
-async function fromDisk(load) {
-  diskMode = true;
-  diskAt = Infinity;
+async function fromDisk(load, valid) {
+  const reads = makeReads(true, valid);
   try {
-    const data = await load();
-    return { data, at: diskAt };
+    const data = await load(reads);
+    return { data, at: reads.at ?? Infinity };
   } catch {
     return null; // nothing saved yet for some part of this view
-  } finally {
-    diskMode = false;
   }
 }
 
@@ -240,18 +253,23 @@ function parsePlan(doc) {
 // ---- views: load() fetches, tools()/render() build DOM from the cached result ----
 
 // /my/ holds week parity and profile; the timetable itself is loaded by the schedule block via AJAX.
-async function loadMy() {
-  const updateWidget = !diskMode && portal.scheduleWidgetWriter ? await portal.scheduleWidgetWriter().catch(() => null) : null;
+async function loadMy(reads = liveReads) {
+  const epoch = accountEpoch;
+  const updateWidget = !reads.disk && portal.scheduleWidgetWriter ? await portal.scheduleWidgetWriter().catch(() => null) : null;
+  if (epoch !== accountEpoch) throw new Error('Account changed');
   let usedCache = false;
   const markCached = () => { usedCache = true; };
-  const [my, sched] = await Promise.all([pget('/my/', markCached), pget('/blocks/schedule/ajax_schedule.php', markCached)]);
+  const [my, sched] = await Promise.all([reads.get('/my/', markCached), reads.get('/blocks/schedule/ajax_schedule.php', markCached)]);
+  if (epoch !== accountEpoch) throw new Error('Account changed');
   const doc = html(my + JSON.parse(sched).html);
   const data = { weeks: parseSchedule(doc), profile: parseProfile(doc), userid: Number(doc.querySelector('[data-userid]')?.dataset.userid) };
   renderProfile(data.profile);
+  const displayed = profileData;
   // Own picture from the database, as in chats: the portal's page header shows the picture this session
   // started with, so a change made on another device didn't appear until signing in again.
   if (data.userid) {
-    pajax('core_message_get_member_info', { referenceuserid: data.userid, userids: [data.userid] }).then(([m]) => {
+    reads.ajax('core_message_get_member_info', { referenceuserid: data.userid, userids: [data.userid] }).then(([m]) => {
+      if (epoch !== accountEpoch || profileData !== displayed) return;
       const url = m?.profileimageurl;
       renderProfile({ ...data.profile, picture: url && !url.includes('/theme/image.php') ? url : null });
     }).catch(() => {});
@@ -335,6 +353,11 @@ const matches = (text, q) => text.toLowerCase().includes(q.toLowerCase());
 function search(placeholder, state) {
   return h('input', { type: 'search', placeholder, value: state.q, oninput: (e) => {
     state.q = e.target.value;
+    if (state === ui.course && state.q) {
+      for (const section of document.querySelectorAll('#content details.section:not([open])')) {
+        section.dispatchEvent(new Event('materialize'));
+      }
+    }
     for (const el of document.querySelectorAll('#content [data-name]')) el.hidden = !matches(el.dataset.name, state.q);
   } });
 }
@@ -426,13 +449,13 @@ const views = {
     title: T('Сегодня'),
     sk: 'grid',
     tools: (d) => dashTools(d.userid),
-    async load() {
-      const [my, deadlines, debts] = await Promise.all([loadMy(), views.deadlines.load(), pget('/blocks/buttons/debts.php')]);
-      cache.schedule = my.weeks; // warm the other tabs for free
-      cache.deadlines = deadlines;
+    async load(reads = liveReads) {
+      const [my, deadlines, debts] = await Promise.all([loadMy(reads), views.deadlines.load(reads), reads.get('/blocks/buttons/debts.php')]);
+      warmView('schedule', my.weeks, reads);
+      warmView('deadlines', deadlines, reads);
       const [unread, notes] = my.userid ? await Promise.all([
-        pajax('message_popup_get_unread_popup_notification_count', { useridto: my.userid }),
-        pajax('message_popup_get_popup_notifications', { useridto: my.userid, newestfirst: true, limit: 5, offset: 0 }),
+        reads.ajax('message_popup_get_unread_popup_notification_count', { useridto: my.userid }),
+        reads.ajax('message_popup_get_popup_notifications', { useridto: my.userid, newestfirst: true, limit: 5, offset: 0 }),
       ]) : [0, { notifications: [] }];
       return { ...my, events: deadlines.events, debts: parseDebts(html(debts)), unread, notes: notes.notifications };
     },
@@ -499,7 +522,7 @@ const views = {
   schedule: {
     title: T('Расписание'),
     sk: 'grid',
-    load: async () => (await loadMy()).weeks,
+    load: async (reads = liveReads) => (await loadMy(reads)).weeks,
     tools(weeks) {
       if (!weeks[week]) week = Object.keys(weeks)[0];
       return [seg(Object.entries(weeks).map(([k, v]) =>
@@ -527,16 +550,16 @@ const views = {
     sk: 'grid',
     // Same filter and sort as the portal's "Обзор курсов" (block_myoverview), kept in the same Moodle
     // preferences, so the choice is shared with the website and every device.
-    async load() {
-      const uid = await myId();
-      const prefs = await pajax('core_user_get_user_preferences', { userid: uid }).then((r) => r.preferences, () => []);
+    async load(reads = liveReads) {
+      const uid = await myId(reads);
+      const prefs = await reads.ajax('core_user_get_user_preferences', { userid: uid }).then((r) => r.preferences, () => []);
       const saved = (name) => prefs.find((p) => p.name === `block_myoverview_user_${name}_preference`)?.value;
       const grouping = ui.courses.grouping || (COURSE_GROUPINGS.some(([k]) => k === saved('grouping')) ? saved('grouping') : 'all');
       const sort = ui.courses.sort || (COURSE_SORTS.some(([k]) => k === saved('sort')) ? saved('sort') : 'title');
       const [{ courses }, recent] = await Promise.all([
-        pajax('core_course_get_enrolled_courses_by_timeline_classification',
+        reads.ajax('core_course_get_enrolled_courses_by_timeline_classification',
           { classification: grouping, limit: 0, offset: 0, sort: COURSE_SORTS.find(([k]) => k === sort)[2] }),
-        pajax('core_course_get_recent_courses', { userid: uid, limit: RECENT_MAX }).catch(() => []),
+        reads.ajax('core_course_get_recent_courses', { userid: uid, limit: RECENT_MAX }).catch(() => []),
       ]);
       return { courses, recent, grouping, sort };
     },
@@ -569,7 +592,7 @@ const views = {
   deadlines: {
     title: T('Дедлайны'),
     sk: 'rows',
-    load: () => pajax('core_calendar_get_action_events_by_timesort', deadlineArgs()),
+    load: (reads = liveReads) => reads.ajax('core_calendar_get_action_events_by_timesort', deadlineArgs()),
     render({ events }) {
       if (!events.length) return msg(T('Нет предстоящих дедлайнов'));
       const now = Date.now() / 1000;
@@ -593,7 +616,7 @@ const views = {
   grades: {
     title: T('Оценки'),
     sk: 'rows',
-    load: async () => parseGrades(html(await pget('/grade/report/overview/index.php'))),
+    load: async (reads = liveReads) => parseGrades(html(await reads.get('/grade/report/overview/index.php'))),
     tools: () => [
       exportBtn(() => [T('Оценки'), [T('Предмет'), T('Оценка')], gradeList(cache.grades).map((g) => [g.course, g.grade])]),
       search(T('Поиск предмета'), ui.grades),
@@ -617,8 +640,8 @@ const views = {
   progress: {
     title: T('Успеваемость'),
     sk: 'rows',
-    load: async () => {
-      const [sems, now] = await Promise.all([pget('/blocks/buttons/academic_progress.php'), pget('/CDO/academic_progress_inside.php').catch(() => null)]);
+    load: async (reads = liveReads) => {
+      const [sems, now] = await Promise.all([reads.get('/blocks/buttons/academic_progress.php'), reads.get('/CDO/academic_progress_inside.php').catch(() => null)]);
       return { sems: parseProgress(html(sems)), now: now && Parse.currentProgress(html(now)) };
     },
     tools: (d) => [
@@ -668,7 +691,7 @@ const views = {
   plan: {
     title: T('Учебный план'),
     sk: 'rows',
-    load: async () => parsePlan(html(await pget('/CDO/eduplan.php'))),
+    load: async (reads = liveReads) => parsePlan(html(await reads.get('/CDO/eduplan.php'))),
     tools: (sems) => [
       search(T('Поиск дисциплины'), ui.plan),
       h('span', { class: 'tool-label' }, T('Семестр')),
@@ -707,8 +730,11 @@ const views = {
 let myUserid;
 let mySesskey; // from /my/; some portal forms want it in the URL
 let myContext; // user context id: the private files area (sync file)
-const myId = async () => myUserid || (await loadMy()).userid;
-const textOf = (src) => html(src || '').body.textContent.replace(/\s+/g, ' ').trim();
+const myId = async (reads = liveReads) => myUserid || (await loadMy(reads)).userid;
+const textOf = (src) => {
+  const text = String(src || '');
+  return (/[<&\0]/.test(text) ? html(text).body.textContent : text).replace(/\s+/g, ' ').trim();
+};
 
 // Portal HTML (messages, notifications, course pages) rebuilt from a tag whitelist: no scripts,
 // styles or attributes survive; links open through portal.open.
@@ -747,34 +773,72 @@ function rich(src, media = false) {
 
 // Session-protected images (pluginfile.php) load through the main process like files: the app
 // page is cross-site to the portal, so the browser won't send the session cookie itself.
-// One cache for every image URL (chat list, chat, profile): each loads once per session, at most 4 at a
-// time, and a failed load is retried twice, then again the next time it's drawn.
+// Chat lists, readers and profile pictures share a bounded cache and up to four
+// concurrent requests. A failed request is retried twice while still current.
 const imgCache = new Map();
 let imgActive = 0;
 const imgWaiting = [];
 const imgSlot = () => (imgActive < 4 ? (imgActive++, Promise.resolve()) : new Promise((r) => imgWaiting.push(r)));
 const imgFree = () => { const next = imgWaiting.shift(); if (next) next(); else imgActive--; };
+// Only unreferenced blobs are evicted. A long document can exceed the budget
+// while mounted. Watch for its removal only for as long as that is necessary.
+const IMG_LIMIT = 8 * 1024 * 1024;
+let imgBytes = 0, imgTrim;
+const overBudget = () => imgBytes > IMG_LIMIT || imgCache.size > 96;
+const imgObserver = new MutationObserver(scheduleTrim);
+function scheduleTrim() {
+  if (!imgTrim && overBudget()) imgTrim = setTimeout(() => trimImages(), 100);
+}
+function trimImages(clear = false, logout = false) {
+  clearTimeout(imgTrim);
+  imgTrim = null;
+  imgObserver.disconnect();
+  const used = new Set(logout ? [] : Array.from(document.images, (img) => img.src));
+  for (const [url, entry] of imgCache) {
+    if (!clear && !overBudget()) break;
+    if ((!entry.src && !clear) || used.has(entry.src)) continue;
+    if (entry.src) {
+      URL.revokeObjectURL(entry.src);
+      imgBytes -= entry.size;
+    }
+    imgCache.delete(url);
+  }
+  if (overBudget()) imgObserver.observe(document.body, { childList: true, subtree: true });
+}
 function loadImg(url) {
   if (!url.includes('/pluginfile.php/')) return Promise.resolve(url); // theme images are public
-  if (!imgCache.has(url)) {
-    const p = (async () => {
-      for (let i = 0; ; i++) {
-        await imgSlot();
-        try {
-          const { type, bytes } = await portal.file(url);
-          return URL.createObjectURL(new Blob([bytes], { type }));
-        } catch (e) {
-          if (i >= 2) throw e;
-        } finally {
-          imgFree();
-        }
-        await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
-      }
-    })();
-    p.catch(() => imgCache.delete(url));
-    imgCache.set(url, p);
+  const existing = imgCache.get(url);
+  if (existing) {
+    imgCache.delete(url);
+    imgCache.set(url, existing);
+    return existing.promise;
   }
-  return imgCache.get(url);
+  const entry = {};
+  const active = () => imgCache.get(url) === entry;
+  imgCache.set(url, entry);
+  entry.promise = (async () => {
+    for (let i = 0; ; i++) {
+      await imgSlot();
+      try {
+        if (!active()) throw new Error('Image cleared');
+        const { type, bytes } = await portal.file(url);
+        if (!active()) throw new Error('Image cleared');
+        const blob = new Blob([bytes], { type });
+        entry.src = URL.createObjectURL(blob);
+        entry.size = blob.size;
+        imgBytes += blob.size;
+        scheduleTrim();
+        return entry.src;
+      } catch (e) {
+        if (!active() || i >= 2) throw e;
+      } finally {
+        imgFree();
+      }
+      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+    }
+  })();
+  entry.promise.catch(() => { if (active()) imgCache.delete(url); });
+  return entry.promise;
 }
 function portalImg(url, attrs = {}) {
   const img = h('img', { alt: '', ...attrs });
@@ -799,7 +863,7 @@ portal.onUnread((c) => {
   // ponytail: adds the app's own "unread" marks to the portal's count; a marked chat that also got new
   // messages counts twice until it's opened.
   setBadge('messages', c.messages + (myUserid ? Object.keys(chatState(myUserid).unread.marks).length : 0));
-  if (current === 'messages') chatLive?.refresh();
+  if (current === 'messages' && !document.hidden) chatLive?.refresh();
   syncNow().catch(() => {}); // pins/archive/marks changed on another device show up within one check
 });
 portal.onNavigate((view) => show(view, true));
@@ -810,7 +874,7 @@ Object.assign(views, {
   notifications: {
     title: T('Уведомления'),
     sk: 'rows',
-    load: async () => pajax('message_popup_get_popup_notifications', { useridto: await myId(), newestfirst: true, limit: 50, offset: 0 }),
+    load: async (reads = liveReads) => reads.ajax('message_popup_get_popup_notifications', { useridto: await myId(reads), newestfirst: true, limit: 50, offset: 0 }),
     tools: (d) => [
       seg([['all', T('Все')], ['unread', T('Непрочитанные')], ['news', T('Объявления')]], ui.notes.filter,
         (k) => { ui.notes.filter = k; swap(views.notifications.render(d), true); }),
@@ -872,9 +936,9 @@ Object.assign(views, {
   messages: {
     title: T('Сообщения'),
     sk: 'rows',
-    load: async () => {
-      const uid = await myId();
-      const { conversations } = await pajax('core_message_get_conversations', { userid: uid, limitfrom: 0, limitnum: 50 });
+    load: async (reads = liveReads) => {
+      const uid = await myId(reads);
+      const { conversations } = await reads.ajax('core_message_get_conversations', { userid: uid, limitfrom: 0, limitnum: 50 });
       return { uid, conversations };
     },
     tools: (d) => {
@@ -912,15 +976,14 @@ function messagesScreen(data) {
   let open = null; // { c, feed, lastId, lastTime, append(messages) }
 
   const marks = () => chatState(uid).unread.marks;
-  const isUnread = (c) => c.unreadcount > 0 || c.isread === false || marks()[c.id] != null;
+  const isUnread = (c, local) => c.unreadcount > 0 || c.isread === false || (local || marks())[c.id] != null;
   // Read receipts only for a chat that is really on screen: the app in front, and on a phone the chat
   // itself (not the list) showing.
-  const onScreen = (c) => open?.c === c && current === 'messages' && document.visibilityState === 'visible'
+  const onScreen = (c) => chatLive?.refresh === refresh && open?.c === c && current === 'messages' && document.visibilityState === 'visible'
     && (!phoneMq.matches || split.classList.contains('detail'));
 
   // Conversations of the current box: pinned first in their order, then the portal's order (newest first).
-  function list() {
-    const s = chatState(uid);
+  function list(s) {
     const arch = new Set(s.archive.ids);
     const inArchive = ui.chat.box === 'archive';
     const d = ui.chat.draft;
@@ -932,10 +995,10 @@ function messagesScreen(data) {
     return ui.chat.draft && !inArchive ? [ui.chat.draft, ...cs] : cs;
   }
 
-  function itemFor(c) {
+  function itemFor(c, s) {
     const last = c.messages[0];
-    const pinned = chatState(uid).pins.ids.includes(c.id);
-    const unread = isUnread(c);
+    const pinned = s.pins.ids.includes(c.id);
+    const unread = isUnread(c, s.unread.marks);
     const item = h('button', { class: 'inbox-item conv' + (unread ? ' unread' : '') + (pinned ? ' pinned' : '') + (open?.c === c ? ' sel' : ''),
       'data-id': c.id, 'data-name': nameOf(c).toLowerCase(), hidden: !matches(nameOf(c), ui.chat.q),
       onclick: () => { if (!pinDragged) (open?.c === c ? closeChat : openChat)(c); },
@@ -952,9 +1015,11 @@ function messagesScreen(data) {
   }
 
   function redraw() {
-    const cs = list();
-    inbox.replaceChildren(...(cs.length ? cs.map(itemFor) : [msg(ui.chat.box === 'archive' ? T('В архиве пусто') : T('Диалогов нет'))]));
-    setBadge('messages', data.conversations.filter(isUnread).length);
+    if (chatLive?.refresh !== refresh) return;
+    const s = chatState(uid);
+    const cs = list(s);
+    inbox.replaceChildren(...(cs.length ? cs.map((c) => itemFor(c, s)) : [msg(ui.chat.box === 'archive' ? T('В архиве пусто') : T('Диалогов нет'))]));
+    setBadge('messages', data.conversations.filter((c) => isUnread(c, s.unread.marks)).length);
     if (open) return;
     const c = cs.find((x) => x.id === ui.chat.open);
     if (c) openChat(c); else closeChat();
@@ -1086,13 +1151,15 @@ function messagesScreen(data) {
       canSend ? h('div', { class: 'composer' }, input, sendBtn) : h('div', { class: 'note composer-off' }, T('Этому собеседнику нельзя написать')),
       err);
 
+    const dayFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+    const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
     let lastDay;
     const bubble = (m) => {
       const d = new Date(m.timecreated * 1000);
-      const day = d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+      const day = dayFormat.format(d);
       return [
         day !== lastDay ? h('div', { class: 'day-sep' }, (lastDay = day)) : null,
-        m.useridfrom === uid && m.id ? mine(m, d) : h('div', { class: 'bubble' + (m.useridfrom === uid ? ' mine' : '') }, rich(m.text), h('small', {}, hhmm(d))),
+        m.useridfrom === uid && m.id ? mine(m, d) : h('div', { class: 'bubble' + (m.useridfrom === uid ? ' mine' : '') }, rich(m.text), h('small', {}, timeFormat.format(d))),
       ];
     };
     // Own message: hover (or tap on a phone) shows Удалить. Moodle 3.7 deletes "for me" only (deleting for
@@ -1106,7 +1173,7 @@ function messagesScreen(data) {
             await pajax('core_message_delete_message', { messageid: m.id, userid: uid, read: true });
             el.remove();
           } catch (x) { err.textContent = T('Не удалено: {0}', errText(x)); }
-        } }, T('Удалить')), hhmm(d)));
+        } }, T('Удалить')), timeFormat.format(d)));
       return el;
     };
     const state = open = { c, feed, lastId: 0, lastTime: 0 };
@@ -1141,7 +1208,7 @@ function messagesScreen(data) {
           state.append([m]);
           drawActions();
           redraw();
-          refresh(); // reconcile with the portal (by id)
+          refresh(true); // reconcile with the portal (by id)
         } else {
           const sent = await pajax('core_message_send_messages_to_conversation', { conversationid: c.id, messages: [{ text, textformat: 2 }] });
           state.append(sent);
@@ -1165,7 +1232,7 @@ function messagesScreen(data) {
     }
     pajax('core_message_get_conversation_messages', { currentuserid: uid, convid: c.id, limitfrom: 0, limitnum: 50, newest: true })
       .then(({ messages }) => {
-        if (open !== state) return; // user already switched to another chat
+        if (chatLive?.refresh !== refresh || open !== state) return; // user already switched to another chat
         feed.replaceChildren();
         state.append(messages);
         feed.scrollTop = feed.scrollHeight;
@@ -1175,12 +1242,25 @@ function messagesScreen(data) {
 
   // Live refresh (every 20 s while Сообщения is on screen, and on each unread check): the list from the
   // portal, reconciled by id; the open chat gets only messages newer than the last one shown.
-  async function refresh() {
+  let refreshing, again = false;
+  function refresh(afterSend = false) {
+    if (chatLive?.refresh !== refresh) return;
+    if (refreshing) {
+      if (afterSend) again = true;
+      return refreshing;
+    }
+    refreshing = refreshOnce().finally(() => {
+      refreshing = null;
+      if (again) { again = false; refresh(); }
+    });
+    return refreshing;
+  }
+  async function refreshOnce() {
     let fresh;
     try {
       fresh = (await portal.ajax('core_message_get_conversations', { userid: uid, limitfrom: 0, limitnum: 50 })).conversations;
     } catch { return; } // offline: keep what's shown
-    if (chatLive?.data !== data) return;
+    if (chatLive?.refresh !== refresh) return;
     const before = JSON.stringify(data.conversations);
     const keep = new Map(data.conversations.map((c) => [c.id, c]));
     data.conversations = fresh.map((f) => (keep.has(f.id) ? Object.assign(keep.get(f.id), f) : f));
@@ -1192,7 +1272,7 @@ function messagesScreen(data) {
     try {
       const { messages } = await pajax('core_message_get_conversation_messages',
         { currentuserid: uid, convid: c.id, limitfrom: 0, limitnum: 50, newest: true, timefrom: state.lastTime });
-      if (open === state) { state.append(messages); markRead(c); }
+      if (chatLive?.refresh === refresh && open === state) { state.append(messages); markRead(c); }
     } catch {}
   }
 
@@ -1203,7 +1283,12 @@ function messagesScreen(data) {
 
 setInterval(() => { if (current === 'messages' && !document.hidden) chatLive?.refresh(); }, 20_000);
 // Coming back to the app, or the phone switching from the list to the chat: read what's now on screen.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && current === 'messages') { chatLive?.refresh(); chatLive?.markOpen(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || current !== 'messages' || !chatLive) return;
+  if (chatLive.dirty) { chatLive.dirty = false; chatLive.redraw(); }
+  chatLive.refresh();
+  chatLive.markOpen();
+});
 
 // ---- course inside the app ----
 
@@ -1329,7 +1414,15 @@ function showLocked(a) {
   }));
 }
 
+let readerRevision = 0;
+let blobUrl;
+function releaseReaderUrl() {
+  if (blobUrl) URL.revokeObjectURL(blobUrl);
+  blobUrl = undefined;
+}
+
 function showReader(a, body, media = false) {
+  const revision = ++readerRevision;
   $('#reader-title').textContent = a.name;
   $('#reader-open').hidden = !a.url;
   const list = readerList(a);
@@ -1351,17 +1444,22 @@ function showReader(a, body, media = false) {
   $('#reader-back').onclick = a.back;
   $('#reader').classList.toggle('media', media);
   fillReader(body);
+  releaseReaderUrl();
   $('#reader').showModal();
+  // Different resources can have the same title, or be reopened in a new session.
+  return () => revision === readerRevision && $('#reader').open;
 }
 
 // Course "page" activities are read in an in-app dialog; viewing it on the portal marks it complete.
 async function openReader(a) {
-  showReader(a, msg(T('Загрузка…')));
+  const shown = showReader(a, msg(T('Загрузка…')));
   try {
-    const box = pageBox(html(await pget(a.url.replace(BASE, ''))));
-    if ($('#reader-title').textContent !== a.name) return; // switched to another page meanwhile
+    const markup = await makeReads(false, shown).get(a.url.replace(BASE, ''));
+    if (!shown()) return;
+    const box = pageBox(html(markup));
     fillReader(rich(box?.innerHTML, true));
   } catch (e) {
+    if (!shown()) return;
     fillReader(errorBox(e));
   }
   if (a.completion && !a.completion.done) refreshCourse();
@@ -1382,29 +1480,48 @@ const dataUrl = (type, bytes) => new Promise((resolve, reject) => {
 // A course page as a file. Portal images need the session, so they can't stay links: .html and .pdf carry
 // them inside, .md gets a folder beside it, .txt has none. An image that fails leaves its alt text.
 async function savePage(a, fmt) {
-  const box = Parse.cleanPage(pageBox(html(await pget(a.url.replace(BASE, '')))), T('Встроенное видео / материал'));
+  const epoch = accountEpoch;
+  const markup = await pget(a.url.replace(BASE, ''));
+  if (epoch !== accountEpoch) return;
+  const box = Parse.cleanPage(pageBox(html(markup)), T('Встроенное видео / материал'));
   const base = Parse.fileName(a.name);
   const dir = `${base}_files`;
   const files = [];
   if (fmt !== 'txt') {
-    await Promise.all([...box.querySelectorAll('img')].map(async (img, i) => {
-      try {
-        const { type, bytes } = await portal.file(img.getAttribute('src'));
-        const mime = type.split(';')[0].trim();
-        if (!IMG_EXT[mime]) throw new Error(mime);
-        if (fmt === 'md') {
-          const name = `${i + 1}.${IMG_EXT[mime]}`;
-          files.push({ name, bytes });
-          img.setAttribute('src', `${encodeURI(dir).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}/${name}`);
-        } else img.setAttribute('src', await dataUrl(mime, bytes));
-      } catch {
-        img.replaceWith(img.getAttribute('alt'));
+    // Keep repeated references, but fetch, encode or save their bytes only once per export.
+    const groups = new Map();
+    box.querySelectorAll('img').forEach((img, i) => {
+      const src = img.getAttribute('src');
+      if (!groups.has(src)) groups.set(src, { i, images: [] });
+      groups.get(src).images.push(img);
+    });
+    const queue = groups.entries();
+    async function worker() {
+      for (const [src, { i, images }] of queue) {
+        if (epoch !== accountEpoch) return;
+        try {
+          const { type, bytes } = await portal.file(src);
+          if (epoch !== accountEpoch) return;
+          const mime = type.split(';')[0].trim();
+          if (typeof IMG_EXT[mime] !== 'string') throw new Error(mime);
+          let target;
+          if (fmt === 'md') {
+            const name = `${i + 1}.${IMG_EXT[mime]}`;
+            target = `${encodeURI(dir).replace(/[()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}/${name}`;
+            files[i] = { name, bytes };
+          } else target = await dataUrl(mime, bytes);
+          for (const img of images) img.setAttribute('src', target);
+        } catch {
+          for (const img of images) img.replaceWith(img.getAttribute('alt'));
+        }
       }
-    }));
+    }
+    await Promise.all(Array.from({ length: Math.min(4, groups.size) }, worker));
+    if (epoch !== accountEpoch) return;
   }
   const name = `${base}.${fmt}`;
   if (fmt === 'txt') return portal.saveData(name, `${a.name}\n\n${Parse.toMarkdown(box, true)}`);
-  if (fmt === 'md') return portal.saveData(name, `# ${a.name}\n\n${Parse.toMarkdown(box)}`, files, dir);
+  if (fmt === 'md') return portal.saveData(name, `# ${a.name}\n\n${Parse.toMarkdown(box)}`, files.filter(Boolean), dir);
   return fmt === 'pdf' ? portal.savePdf(name, Parse.toHtml(a.name, box)) : portal.saveData(name, Parse.toHtml(a.name, box));
 }
 
@@ -1424,12 +1541,14 @@ async function saveFolderItem(a) {
 }
 
 async function saving(job, a) {
+  const epoch = accountEpoch;
   try {
     await job();
   } catch (e) {
+    if (epoch !== accountEpoch) return;
     confirmBox(T('Не сохранено: {0}', errText(e)), '', T('Понятно'));
   }
-  if (a?.completion && !a.completion.done) refreshCourse(); // reading the item counts as viewing it
+  if (epoch === accountEpoch && a?.completion && !a.completion.done) refreshCourse(); // reading counts as viewing
 }
 
 // What a course item can be saved as: ctxMenu rows. Files stay as they are; only text pages have formats.
@@ -1478,7 +1597,6 @@ function exportBtn(table) {
 
 // Chromium and WKWebView preview PDFs. Media comes through the authenticated
 // bridge and is shown from a local blob: URL.
-let blobUrl;
 function readerLoading() {
   return h('div', { class: 'reader-loading', role: 'status' },
     h('div', { class: 'reader-loading-panel' },
@@ -1487,21 +1605,31 @@ function readerLoading() {
       h('span', { class: 'reader-loading-track', 'aria-hidden': 'true' })));
 }
 
+let pdfRequest = 0;
 async function openFile(a, kind) {
   if (kind === 'pdf' && portal.platform === 'android') { // Android WebView has no PDF viewer: system app
-    portal.download(a.url, a.name).then(() => a.completion && !a.completion.done && refreshCourse(), (e) => showReader(a, errorBox(e)));
+    const request = ++pdfRequest;
+    const revision = readerRevision;
+    const open = $('#reader').open;
+    const epoch = accountEpoch;
+    try {
+      await portal.download(a.url, a.name);
+      if (epoch === accountEpoch && a.completion && !a.completion.done) refreshCourse();
+    } catch (e) {
+      if (request === pdfRequest && revision === readerRevision && open === $('#reader').open) showReader(a, errorBox(e));
+    }
     return;
   }
-  showReader(a, readerLoading(), true);
+  const shown = showReader(a, readerLoading(), true);
   try {
     const { type, bytes } = await portal.file(a.url);
-    if (!$('#reader').open || $('#reader-title').textContent !== a.name) return; // closed or switched meanwhile
-    URL.revokeObjectURL(blobUrl);
+    if (!shown()) return;
     blobUrl = URL.createObjectURL(new Blob([bytes], { type: kind === 'pdf' ? 'application/pdf' : type }));
     fillReader(kind === 'video'
       ? h('video', { class: 'player', src: blobUrl, controls: '', autoplay: '' })
       : h('iframe', { class: 'pdf', src: blobUrl, title: a.name }));
   } catch (e) {
+    if (!shown()) return;
     fillReader(isOffline(e)
       ? stateBox({ kind: 'offline', title: T('Файл недоступен без подключения'), text: T('PDF и видео открываются только при связи с порталом.') })
       : errorBox(e));
@@ -1511,18 +1639,20 @@ async function openFile(a, kind) {
 
 // No viewer for presentations in the app: one click fetches the file and opens it in the system app.
 async function openSlides(a) {
-  showReader(a, readerLoading());
+  const shown = showReader(a, readerLoading());
+  const epoch = accountEpoch;
   try {
     await portal.openLocal(a.url, a.name);
-    if ($('#reader').open && $('#reader-title').textContent === a.name) {
+    if (shown()) {
       if (a.back) a.back(); else $('#reader').close();
     }
   } catch (e) {
+    if (!shown()) return;
     fillReader(isOffline(e)
       ? stateBox({ kind: 'offline', title: T('Файл недоступен без подключения'), text: T('Презентации открываются только при связи с порталом.') })
       : stateBox({ title: T('Не удалось открыть презентацию'), text: T('Откройте её на портале: кнопка вверху окна.') }));
   }
-  if (a.completion && !a.completion.done) refreshCourse();
+  if (epoch === accountEpoch && a.completion && !a.completion.done) refreshCourse();
 }
 
 // Folder activity: files and subfolders in the reader dialog.
@@ -1547,12 +1677,14 @@ function folderList(items, back) {
 }
 async function openFolder(a) {
   const back = () => openFolder(a);
-  showReader(a, msg(T('Загрузка…')));
+  const shown = showReader(a, msg(T('Загрузка…')));
   try {
-    const items = Parse.folder(html(await pget(a.url.replace(BASE, ''))));
-    if ($('#reader-title').textContent !== a.name) return;
+    const markup = await makeReads(false, shown).get(a.url.replace(BASE, ''));
+    if (!shown()) return;
+    const items = Parse.folder(html(markup));
     fillReader(items.length ? folderList(items, back) : msg(T('В папке нет файлов')));
   } catch (e) {
+    if (!shown()) return;
     fillReader(errorBox(e));
   }
   if (a.completion && !a.completion.done) refreshCourse();
@@ -1578,14 +1710,14 @@ function gradeDetail(rows) {
 }
 async function openGrades(g) {
   const a = { name: g.course, url: g.url };
-  const load = async () => Parse.gradeDetail(html(await pget(g.url.replace(BASE, ''))));
-  const shown = () => $('#reader').open && $('#reader-title').textContent === a.name;
+  const load = async ({ get } = liveReads) => Parse.gradeDetail(html(await get(g.url.replace(BASE, ''))));
   const paintRows = (rows) => fillReader(...clean([gradeDetail(rows)]));
-  showReader(a, msg(T('Загрузка…')));
-  const disk = await fromDisk(load);
-  if (disk && shown()) paintRows(disk.data);
+  const shown = showReader(a, msg(T('Загрузка…')));
+  const disk = await fromDisk(load, shown);
+  if (!shown()) return;
+  if (disk) paintRows(disk.data);
   try {
-    const fresh = await load();
+    const fresh = await load(makeReads(false, shown));
     if (shown() && JSON.stringify(fresh) !== JSON.stringify(disk?.data)) paintRows(fresh);
   } catch (e) {
     if (!disk && shown()) fillReader(errorBox(e));
@@ -1612,11 +1744,27 @@ $('#reader').addEventListener('keydown', (e) => {
   if (btn && !btn.hidden && !btn.disabled && !e.target.closest('video, input, [role=menu]')) btn.click();
 });
 // Stop video/PDF and free the file after the close animation, unless the dialog was reopened meanwhile.
-$('#reader').addEventListener('close', () => setTimeout(() => {
-  if ($('#reader').open) return;
+function clearReader() {
   $('#reader-body').replaceChildren();
-  URL.revokeObjectURL(blobUrl);
-}, 300));
+  $('#reader-title').textContent = '';
+  for (const id of ['prev', 'next', 'save', 'study', 'open', 'back']) {
+    $('#reader-' + id).onclick = null;
+  }
+  releaseReaderUrl();
+}
+function resetReader() {
+  readerRevision++;
+  if ($('#reader').open) $('#reader').close();
+  clearReader();
+}
+$('#reader').addEventListener('close', () => {
+  if ($('#reader').open) return;
+  $('#reader-body video')?.pause();
+  const revision = readerRevision;
+  setTimeout(() => {
+    if (revision === readerRevision && !$('#reader').open) clearReader();
+  }, 300);
+});
 
 function completionCheck(a) {
   const c = a.completion;
@@ -1672,6 +1820,7 @@ function studyItemButton(item) {
 function openStudy(course, topic, items, groups = [], initialSelection = items) {
   const dlg = $('#study');
   if (dlg.open || dlg.firstChild || !items.length) return;
+  const epoch = accountEpoch;
   const trigger = document.activeElement;
   const courseId = ui.course.id;
   const title = T('ИИ-помощник по учёбе');
@@ -1697,7 +1846,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
     'aria-label': T('Закрыть (Esc)'), onclick: () => dlg.close() }, '✕');
   const button = (label, onclick, cls = 'tool-btn') => h('button', { class: cls, type: 'button', onclick }, T(label));
   const read = async (url, signal) => {
-    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    if (signal.aborted || epoch !== accountEpoch || !dlg.open) throw new DOMException('Cancelled', 'AbortError');
     const id = crypto.randomUUID();
     const cancel = () => portal.studyCancel(id).catch(() => {});
     signal.addEventListener('abort', cancel, { once: true });
@@ -1963,7 +2112,7 @@ function openStudy(course, topic, items, groups = [], initialSelection = items) 
       ]);
     }
     dlg.replaceChildren();
-    if (refreshAfter && current === 'course' && ui.course.id === courseId) refreshCourse();
+    if (epoch === accountEpoch && refreshAfter && current === 'course' && ui.course.id === courseId) refreshCourse();
   }, { once: true });
   update();
   dlg.showModal();
@@ -1973,16 +2122,28 @@ function contentTab(c) {
   if (!c.sections.length) return msg(T('В курсе пока нет материалов'));
   return stagger(h('div', { class: 'sections' }, c.sections.map((s) => {
     const t = tally(s.activities);
-    const materials = studyItems(s);
-    const det = h('details', { class: 'card section', open: ui.course.closed.has(s.id) ? null : '' },
+    const closed = ui.course.closed;
+    const det = h('details', { class: 'card section', open: closed.has(s.id) ? null : '' },
       h('summary', {}, h('span', { class: 'sec-name' }, s.name || T('Без названия')),
-        t.total ? h('span', { class: 'pill' + (t.done === t.total ? ' ok' : '') }, `${t.done}/${t.total}`) : null),
-      s.summary ? rich(s.summary, true) : null,
-      materials.length ? h('div', { class: 'study-section-action' }, h('button', { class: 'chip-btn study-chip',
-        onclick: () => openStudy(studyCourse(), s.name, materials, Study.topics(materials)),
-      }, icon('sparkles'), h('span', {}, T('ИИ-помощник по учёбе')))) : null,
-      h('div', { class: 'acts' }, s.activities.map(activityRow)));
-    det.addEventListener('toggle', () => { if (det.open) ui.course.closed.delete(s.id); else ui.course.closed.add(s.id); });
+        t.total ? h('span', { class: 'pill' + (t.done === t.total ? ' ok' : '') }, `${t.done}/${t.total}`) : null));
+    function fill() {
+      if (det.querySelector('.acts')) return;
+      const materials = studyItems(s);
+      det.append(...clean([
+        s.summary ? rich(s.summary, true) : null,
+        materials.length ? h('div', { class: 'study-section-action' }, h('button', { class: 'chip-btn study-chip',
+          onclick: () => openStudy(studyCourse(), s.name, materials, Study.topics(materials)),
+        }, icon('sparkles'), h('span', {}, T('ИИ-помощник по учёбе')))) : null,
+        h('div', { class: 'acts' }, s.activities.map(activityRow))
+      ]));
+    }
+    if (det.open || ui.course.q) fill();
+    else det.addEventListener('materialize', fill, { once: true });
+    det.addEventListener('toggle', () => {
+      if (!det.isConnected) return;
+      if (det.open) { closed.delete(s.id); fill(); }
+      else closed.add(s.id);
+    });
     return det;
   })));
 }
@@ -2191,7 +2352,7 @@ Object.assign(views, {
     hidden: true,      // not a sidebar tab; opened from Курсы
     parent: 'courses', // sidebar highlight
     sk: 'rows',
-    load: async () => parseCourse(html(await pget(`/course/view.php?id=${ui.course.id}`))),
+    load: async (reads = liveReads) => parseCourse(html(await reads.get(`/course/view.php?id=${ui.course.id}`))),
     tools: (c) => [
       h('button', { class: 'tool-btn', onclick: () => show('courses') }, T('← Курсы')),
       seg([['content', T('Содержание')], ['materials', T('Материалы')], ['people', T('Участники')]], ui.course.tab,
@@ -2230,8 +2391,8 @@ const DAY_MS = 86400000;
 const mondayOf = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 const monthKey = (y, m) => `${y}-${m}`;
 
-async function loadMonth(y, m) {
-  const d = await pajax('core_calendar_get_calendar_monthly_view', { year: y, month: m + 1, courseid: 1, includenavigation: false, mini: false });
+async function loadMonth(y, m, reads = liveReads) {
+  const d = await reads.ajax('core_calendar_get_calendar_monthly_view', { year: y, month: m + 1, courseid: 1, includenavigation: false, mini: false });
   return d.weeks.flatMap((w) => w.days).flatMap((day) => day.events);
 }
 
@@ -2264,17 +2425,23 @@ Object.assign(views, {
     // The portal's first calendar request in a session can take minutes (it builds its cache; later
     // ones take ~0.2 s). So the grid doesn't wait for it: classes show at once, the last saved events
     // stay visible, and fresh events are painted in silently when they arrive.
-    async load() {
+    async load(reads = liveReads) {
       const key = monthKey(ui.cal.y, ui.cal.m);
-      const month = loadMonth(ui.cal.y, ui.cal.m);
-      const my = cache.schedule ? { weeks: cache.schedule } : await loadMy();
-      cache.schedule = my.weeks;
+      const month = loadMonth(ui.cal.y, ui.cal.m, reads);
+      month.catch(() => {}); // schedule loading can fail or be superseded first
+      const reuse = cache.schedule && (reads.disk || !previews.has(cache.schedule));
+      const my = reuse ? { weeks: cache.schedule } : await loadMy(reads);
+      if (!reuse) warmView('schedule', my.weeks, reads);
       const d = { weeks: my.weeks, months: {} };
       const settled = await Promise.race([month.then((ev) => { d.months[key] = ev; return true; }), new Promise((r) => setTimeout(r, 1500, false))]);
       if (settled) return d;
       d.months[key] = cache.calendar?.months?.[key] || []; // keep what was on screen
       d.loading = true;
-      month.then((ev) => { d.months[key] = ev; }, () => {}).finally(() => {
+      previews.add(d); // retry if the pending month is superseded by navigation
+      month.then((ev) => {
+        d.months[key] = ev;
+        if (!reads.disk) previews.delete(d);
+      }, () => {}).finally(() => {
         d.loading = false;
         if (current === 'calendar' && cache.calendar === d) paint('calendar', 'silent');
       });
@@ -2282,6 +2449,7 @@ Object.assign(views, {
     },
     tools(d) {
       const go = async (delta) => {
+        const run = navigation;
         const t = delta == null ? new Date() : new Date(ui.cal.y, ui.cal.m + delta, 1);
         ui.cal.y = t.getFullYear();
         ui.cal.m = t.getMonth();
@@ -2293,11 +2461,12 @@ Object.assign(views, {
             d.months[key] = await loadMonth(ui.cal.y, ui.cal.m); // falls back to a saved copy offline
           } catch {
             d.months[key] = []; // offline and never opened: show the grid with classes only
-            offline();
+            if (run === navigation) offline();
           } finally {
-            $('#refresh').classList.remove('spin');
+            if (run === navigation) $('#refresh').classList.remove('spin');
           }
         }
+        if (run !== navigation || cache.calendar !== d) return;
         $('#content').dataset.dir = delta > 0 ? 'next' : 'prev'; // grid slides in from that side
         paint('calendar');
         setTimeout(() => delete $('#content').dataset.dir, 500);
@@ -2490,8 +2659,8 @@ Object.assign(views, {
   services: {
     title: T('Сервисы'),
     sk: 'rows',
-    async load() {
-      const [inq, qz, my] = await Promise.all([pget('/CDO/inquiry/index.php'), pget('/CDO/questionizer.php'), pget('/my/')]);
+    async load(reads = liveReads) {
+      const [inq, qz, my] = await Promise.all([reads.get('/CDO/inquiry/index.php'), reads.get('/CDO/questionizer.php'), reads.get('/my/')]);
       const qdoc = html(qz);
       mySesskey = my.match(/"sesskey":"(\w+)"/)?.[1] || mySesskey;
       return {
@@ -2499,7 +2668,7 @@ Object.assign(views, {
         categories: [...qdoc.querySelector('select[name=faculty]')?.options || []].map((o) => [o.value, o.textContent.trim()]),
         links: (() => {
           const links = parseServiceLinks(html(my));
-          if (!diskMode) signed = { at: Date.now(), list: links, pending: null }; // freshly signed
+          if (!reads.disk && !reads.at) signed = { at: Date.now(), list: links, pending: null }; // freshly signed
           return links;
         })(),
       };
@@ -2678,7 +2847,7 @@ let syncTimer;
 let syncing = null;
 let syncAgain = false;
 let pulledAt = 0;
-const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow().catch(() => {}), 2000); }; // a burst of changes = one write
+const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(true).catch(() => {}), 2000); }; // a burst of changes = one write
 
 // Newer part wins, part by part. took: some part came from `other`; behind: `other` lacks something newer here.
 function mergeParts(mine, other) {
@@ -2709,46 +2878,66 @@ async function readRemote() {
 
 // Writes `local` merged with what the file holds right now (read again inside the lock), so an older copy
 // never replaces newer parts written meanwhile by another device. Returns what was written.
-async function writeRemote(local) {
+async function writeRemote(local, epoch) {
+  function check() { if (accountEpoch !== epoch) throw new Error('Account changed'); }
   let written;
   await filesExclusive(async () => {
+    check();
     const fs = await loadFiles();
+    check();
     const root = await listFiles(fs, '/');
     let data = local;
     if (!root.some((f) => f.type === 'folder' && f.fullname === SYNC_DIR.slice(1, -1))) {
+      check();
       await portal.post('/repository/draftfiles_ajax.php?action=mkdir', { client_id: fs.client, itemid: fs.itemid, filepath: '/', newdirname: SYNC_DIR.slice(1, -1) });
     } else {
+      check();
       const f = (await listFiles(fs, SYNC_DIR)).find((x) => x.filename === SYNC_FILE);
       if (f) {
+        check();
         data = mergeParts(local, parseSync(await portal.get(f.url.replace(BASE, ''), 'live'))).merged; // throws if unreadable: no write
+        check();
         await portal.post('/repository/draftfiles_ajax.php?action=delete', { client_id: fs.client, itemid: fs.itemid, filepath: SYNC_DIR, filename: SYNC_FILE });
       }
     }
+    check();
     await portal.upload({ itemid: fs.itemid, filepath: SYNC_DIR, name: SYNC_FILE, bytes: new TextEncoder().encode(JSON.stringify({ v: 2, ...data })) });
+    check();
     await portal.post('/user/files.php', fs.save);
     filesGen++;
     written = data;
   });
+  check();
   ui.svc.fs = null;
   return written;
 }
 
 // Read, take newer parts, write back only if this device had something newer. A call that arrives while one
 // runs (a change made during a sync) runs again afterwards, so no change waits for the next check.
-function syncNow() {
-  if (syncing) { syncAgain = true; return syncing; }
+function syncNow(dirty = false) {
+  if (syncing) { if (dirty) syncAgain = true; return syncing; }
+  const epoch = accountEpoch;
   syncing = (async () => {
     pulledAt = Date.now();
     const uid = await myId();
+    if (epoch !== accountEpoch) return;
     const local = chatState(uid);
     const { merged, took, behind } = mergeParts(local, await readRemote());
+    if (epoch !== accountEpoch) return;
     let result = merged;
-    if (behind && Object.values(merged).some((p) => p.at)) result = await writeRemote(merged);
+    if (behind && Object.values(merged).some((p) => p.at)) result = await writeRemote(merged, epoch);
+    if (epoch !== accountEpoch) return;
+    // Keep edits made locally while the remote file was in flight.
+    result = mergeParts(chatState(uid), result).merged;
     if (took || JSON.stringify(result) !== JSON.stringify(local)) {
       pref(`chat-state-${uid}`, JSON.stringify(result));
-      if (current === 'messages') chatLive?.redraw();
+      if (current === 'messages' && chatLive) {
+        if (document.hidden) chatLive.dirty = true;
+        else chatLive.redraw();
+      }
     }
   })().finally(() => {
+    if (epoch !== accountEpoch) return;
     syncing = null;
     if (syncAgain) { syncAgain = false; syncNow().catch(() => {}); }
   });
@@ -2762,14 +2951,22 @@ document.addEventListener('visibilitychange', () => {
 
 function filesTab() {
   const box = h('div', { class: 'svc' });
+  const epoch = accountEpoch;
+  let revision = 0;
   const draw = async () => {
+    const currentPath = ui.svc.path;
+    const run = ++revision;
+    const active = () => epoch === accountEpoch && currentPath === ui.svc.path && run === revision;
+    if (!active()) return;
     try {
-      ui.svc.fs ||= { ...await loadFiles(), gen: filesGen };
-      const fs = ui.svc.fs;
+      const fs = ui.svc.fs || { ...await loadFiles(), gen: filesGen };
+      if (!active()) return;
+      ui.svc.fs = fs;
       // The sync file's folder (see writeRemote) is the app's own: not shown here.
-      const list = (await listFiles(fs, ui.svc.path)).filter((f) => !(ui.svc.path === '/' && f.type === 'folder' && f.fullname === SYNC_DIR.slice(1, -1)));
-      portal.keep(`files ${ui.svc.path}`, list.map(({ type, filename, fullname, filepath }) => ({ type, filename, fullname, filepath }))).catch(() => {}); // for search
-      const crumbs = ui.svc.path.split('/').filter(Boolean);
+      const list = (await listFiles(fs, currentPath)).filter((f) => !(currentPath === '/' && f.type === 'folder' && f.fullname === SYNC_DIR.slice(1, -1)));
+      if (!active()) return;
+      portal.keep(`files ${currentPath}`, list.map(({ type, filename, fullname, filepath }) => ({ type, filename, fullname, filepath }))).catch(() => {}); // for search
+      const crumbs = currentPath.split('/').filter(Boolean);
       const go = (p) => { ui.svc.path = p; draw(); };
       const alert = h('div', { class: 'files-error', role: 'alert' });
       const alertLine = (title, detail) => alert.replaceChildren(
@@ -2786,18 +2983,23 @@ function filesTab() {
         let uploading;
         try {
           await filesExclusive(async () => {
+            if (epoch !== accountEpoch) return;
             const cur = await freshFs(fs);
             try {
               for (const f of files) {
                 uploading = f;
-                await portal.upload({ itemid: cur.itemid, filepath, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+                const bytes = new Uint8Array(await f.arrayBuffer());
+                if (epoch !== accountEpoch) return;
+                await portal.upload({ itemid: cur.itemid, filepath, name: f.name, bytes });
               }
               uploading = undefined;
+              if (epoch !== accountEpoch) return;
               await portal.post('/user/files.php', cur.save); // commit the draft area
             } finally {
               filesGen++; // A failed batch may have left uncommitted files in this draft.
             }
           });
+          if (epoch !== accountEpoch) return;
           ui.svc.fs = null; // new draft itemid after saving
           draw();
         } catch (e) {
@@ -2808,7 +3010,12 @@ function filesTab() {
       // Every change commits the draft, which gives the area a new itemid: reload it, then redraw.
       const change = async (run) => {
         try {
-          await filesExclusive(async () => run(await freshFs(fs)));
+          await filesExclusive(async () => {
+            if (epoch !== accountEpoch) return;
+            const cur = await freshFs(fs);
+            if (epoch === accountEpoch) await run(cur);
+          });
+          if (epoch !== accountEpoch) return;
           ui.svc.fs = null;
           draw();
         } catch (e) { alertLine(T('Не удалось сохранить изменения'), errText(e)); }
@@ -2870,7 +3077,7 @@ function filesTab() {
             h('button', { class: 'more danger', title: T('Удалить'), onclick: remove }, T('Удалить')));
         }))) : stateBox({ kind: 'empty', title: T('Здесь пусто'), text: T('Загрузите файлы кнопкой выше.') }));
     } catch (e) {
-      box.replaceChildren(errorBox(e, () => { ui.svc.fs = null; draw(); }));
+      if (active()) box.replaceChildren(errorBox(e, () => { ui.svc.fs = null; draw(); }));
     }
   };
   box.append(skeleton('rows'));
@@ -2887,9 +3094,13 @@ const TIMED = /[?&](time|gmt|ts|timestamp)=/i; // Юрайт, Znanium, IPR SMART
 document.querySelector('#nav [data-view="services"]').addEventListener('mouseenter', () => signedLinks());
 let signed = { at: 0, list: null, pending: null };
 function refreshLinks() {
+  const previous = signed;
   signed.pending ||= portal.get('/my/', 'live')
-    .then((t) => { signed = { at: Date.now(), list: parseServiceLinks(html(t)), pending: null }; return signed.list; })
-    .catch(() => { signed.pending = null; return signed.list || []; });
+    .then((t) => {
+      if (signed === previous) signed = { at: Date.now(), list: parseServiceLinks(html(t)), pending: null };
+      return signed.list || [];
+    })
+    .catch(() => { previous.pending = null; return signed.list || []; });
   return signed.pending;
 }
 // Fresh-enough set right away (renewed in the background past half-life); waits only once expired.
@@ -2909,9 +3120,10 @@ function linksTab(d) {
   const openLink = async (l, el) => {
     if (!TIMED.test(l.url)) return portal.open(l.url); // signature has no timestamp: any copy works
     el.classList.add('busy'); // visible only when the set had expired and we wait for a fresh one
+    const epoch = accountEpoch;
     const fresh = (await signedLinks()).find((x) => x.title === l.title);
     el.classList.remove('busy');
-    portal.open(fresh?.url || l.url);
+    if (epoch === accountEpoch) portal.open(fresh?.url || l.url);
   };
   const tile = (title, run, sub) => {
     const el = h('button', { class: 'card mat lift', 'data-name': title.toLowerCase(), onclick: () => run(el) },
@@ -2996,9 +3208,9 @@ function markdown(src) {
 
 async function openDoc(base) {
   const name = docName(base);
-  showReader({ name, url: `${REPO}/blob/main/${name}` }, msg(T('Загрузка…')));
-  const text = await portal.doc(name);
-  fillReader(text ? markdown(text) : errorBox(new Error(name)));
+  const shown = showReader({ name, url: `${REPO}/blob/main/${name}` }, msg(T('Загрузка…')));
+  const text = await portal.doc(name).catch(() => '');
+  if (shown()) fillReader(text ? markdown(text) : errorBox(new Error(name)));
 }
 
 Object.assign(views, {
@@ -3055,6 +3267,9 @@ Object.assign(views, {
             } }, T('Открыть папку данных')) : null,
             h('button', { class: 'chip-btn', onclick: async (e) => {
               if (!await confirmBox(T('Очистить кэш?'), T('Сохранённые копии разделов будут удалены. Вы останетесь в системе.'), T('Очистить'))) return;
+              resetPalette();
+              parsedPages.clear();
+              trimImages(true);
               await portal.clearCache();
               e.target.textContent = T('Кэш очищен');
             } }, T('Очистить кэш')),
@@ -3280,6 +3495,12 @@ function dashGrid(uid, tiles) {
 // ---- view switching ----
 
 const cache = {};
+const previews = new WeakSet(); // interrupted disk previews still need a live refresh
+function warmView(name, data, reads) {
+  if (reads.disk && cache[name]) return;
+  cache[name] = data;
+  if (reads.disk) previews.add(data);
+}
 let current = 'today';
 let aboutReturn = 'today';
 const msg = (text, cls = '') => h('div', { class: 'msg ' + cls }, text);
@@ -3330,16 +3551,24 @@ function skeleton(kind) {
 // quiet = filter/sort change inside the same view: no cross-fade, no stagger, only a soft fade
 // (rapid toggling would otherwise flash the whole screen).
 // quiet = 'silent': background refresh with changed data, swapped in with no animation at all.
+let swapRevision = 0;
 function swap(nodes, quiet = false) {
+  const revision = ++swapRevision;
+  const view = navigation;
   const run = () => {
+    if (revision !== swapRevision || view !== navigation) return;
     $('#content').classList.toggle('quiet', !!quiet);
     $('#content').classList.toggle('silent', quiet === 'silent');
     $('#content').replaceChildren(...clean([nodes]));
     if (!quiet) $('#content').scrollTop = 0;
   };
   // Android: no snapshot cross-fade, it costs ~50 ms per switch in the WebView; the new view still rises in (.stagger).
-  if (!quiet && document.startViewTransition && !isMobile) document.startViewTransition(run);
-  else run();
+  if (quiet || !document.startViewTransition || isMobile) return run();
+  const transition = document.startViewTransition(run);
+  transition.ready.catch((e) => {
+    // Rapid navigation cancels the previous transition before it paints.
+    if (revision === swapRevision || e.name !== 'AbortError') noteError(e);
+  });
 }
 
 function paint(name, quiet = false) {
@@ -3543,6 +3772,10 @@ portal.onSignedIn(() => show(current, true)); // whatever failed while signed ou
 
 // Disk copy first (instant, also offline), then the network; the fresh result repaints quietly.
 async function show(name, reload = false) {
+  const run = ++navigation;
+  const valid = () => run === navigation;
+  $('#refresh').classList.remove('spin');
+  if (name !== 'messages') chatLive = null;
   if (name === 'about' && current !== 'about') aboutReturn = current;
   current = name;
   $('#about-back').hidden = name !== 'about';
@@ -3553,36 +3786,44 @@ async function show(name, reload = false) {
   if (document.documentElement.hasAttribute('data-glass')) slide($('#tabbar'));
   const { title } = views[name];
   $('#title').textContent = typeof title === 'function' ? title() : title;
-  if (cache[name] && !reload) return paint(name);
+  if (cache[name] && !reload) {
+    paint(name);
+    if (!previews.has(cache[name])) return;
+  }
   if (!cache[name]) {
-    const disk = await fromDisk(views[name].load);
-    if (current !== name) return;
+    const disk = await fromDisk(views[name].load, valid);
+    if (!valid()) return;
     if (disk && !cache[name]) {
       cache[name] = disk.data;
+      if (disk.data && typeof disk.data === 'object') previews.add(disk.data);
       loadedAt[name] = disk.at;
       paint(name);
-    } else if (!cache[name]) {
+    } else if (cache[name]) {
+      paint(name); // another load (e.g. course shortcuts) populated it while we waited
+    } else {
       tools();
       swap(skeleton(views[name].sk));
     }
   }
   const before = cache[name] && JSON.stringify(cache[name]);
   $('#refresh').classList.add('spin');
-  staleAt = null;
+  const reads = makeReads(false, valid);
   try {
-    const fresh = await views[name].load();
-    loadedAt[name] = staleAt || Date.now(); // staleAt: some reads came from disk (offline)
-    if (!staleAt) $('#net-banner').hidden = true;
-    if (before && JSON.stringify(fresh) === before) return; // unchanged: keep the screen as is, no repaint
+    const fresh = await views[name].load(reads);
+    if (!valid()) return;
+    loadedAt[name] = reads.at || Date.now();
+    if (!reads.at) $('#net-banner').hidden = true;
+    previews.delete(cache[name]);
+    if (before && !fresh?.loading && JSON.stringify(fresh) === before) return; // unchanged: keep the screen as is, no repaint
     cache[name] = fresh;
     if (current === name) paint(name, before ? 'silent' : false);
   } catch (e) {
-    if (current !== name) return;
+    if (!valid()) return;
     if (isOffline(e) && before) return offline(loadedAt[name], e); // keep showing what we have
     tools();
     swap(errorBox(e, () => retry(name)));
   } finally {
-    $('#refresh').classList.remove('spin');
+    if (valid()) $('#refresh').classList.remove('spin');
   }
 }
 
@@ -3613,22 +3854,40 @@ function paletteItems() {
   ];
 }
 
-// Search over what is already in the disk cache, so it also works offline. The index lives in memory only and
-// is rebuilt source by source on every open; a parsed page is kept until its disk copy changes.
+// Build the in-memory index on demand from offline copies. Closing search releases
+// hits and cancels outstanding work. Reuse recently parsed pages while unchanged.
 const GROUP_MAX = 6;
 const GROUPS = [
   ['chat', T('Диалоги')], ['message', T('Сообщения')], ['note', T('Уведомления')], ['material', T('Материалы курсов')],
   ['file', T('Личные файлы')], ['deadline', T('Дедлайны')], ['grade', T('Оценки')],
 ];
 let found = [];
-let indexRun = 0;
+let indexRun = 0, indexing = false;
+let courseTitles;
+function stopSearch() {
+  indexRun++;
+  indexing = false;
+  found = [];
+}
+function resetPalette() {
+  stopSearch();
+  items = [];
+  $('#pq').value = '';
+  $('#pl').replaceChildren();
+}
 const parsedPages = new Map();
 const orNull = (call) => call.catch(() => null);
-async function cachedPage(path, parse) {
+async function cachedPage(path, parse, active) {
+  if (!active()) return null;
   const copy = await orNull(portal.get(path, 'cache'));
-  if (!copy) return null;
+  if (!copy || !active()) return null;
   const old = parsedPages.get(path);
-  if (old?.at === copy.at) return old.data;
+  parsedPages.delete(path);
+  if (old?.at === copy.at) {
+    parsedPages.set(path, old);
+    return old.data;
+  }
+  if (parsedPages.size >= 96) parsedPages.delete(parsedPages.keys().next().value);
   const data = parse(html(copy.data));
   parsedPages.set(path, { at: copy.at, data });
   return data;
@@ -3637,19 +3896,22 @@ const hit = (group, label, sub, iconName, run) => ({ group, label, kind: sub, ic
 const breathe = () => new Promise((r) => setTimeout(r)); // parsing pages must not hold up typing
 
 const SOURCES = [
-  async (uid) => {
+  async (uid, active) => {
     const r = await orNull(portal.ajax('core_message_get_conversations', { userid: uid, limitfrom: 0, limitnum: 50 }, 'cache'));
+    if (!active()) return [];
     const list = r?.data.conversations || [];
     const open = (c) => () => { ui.chat.open = c.id; ui.chat.focus = true; delete cache.messages; show('messages'); };
     const out = list.map((c) => hit('chat', nameOf(c), textOf(c.messages?.[0]?.text), 'chat', open(c)));
     for (const c of list) {
       const m = await orNull(portal.ajax('core_message_get_conversation_messages', { currentuserid: uid, convid: c.id, limitfrom: 0, limitnum: 50, newest: true }, 'cache'));
+      if (!active()) return [];
       for (const x of m?.data.messages || []) out.push(hit('message', textOf(x.text), nameOf(c), 'chat', open(c)));
     }
     return out;
   },
-  async (uid) => {
+  async (uid, active) => {
     const r = await orNull(portal.ajax('message_popup_get_popup_notifications', { useridto: uid, newestfirst: true, limit: 50, offset: 0 }, 'cache'));
+    if (!active()) return [];
     return (r?.data.notifications || []).map((n) => hit('note', textOf(n.subject), textOf(n.smallmessage), navIcon('notifications'), () => {
       ui.notes.open = n.id;
       ui.notes.focus = true; // phones: straight to the item, not the list
@@ -3657,10 +3919,11 @@ const SOURCES = [
       show('notifications');
     }));
   },
-  async () => {
+  async (_, active) => {
     const out = [];
     for (const c of cache.courses?.courses || []) {
-      const page = await cachedPage(`/course/view.php?id=${c.id}`, parseCourse);
+      const page = await cachedPage(`/course/view.php?id=${c.id}`, parseCourse, active);
+      if (!active()) return [];
       if (!page) continue;
       for (const s of page.sections) {
         if (s.name) out.push(hit('material', s.name, c.fullname, 'courses', () => openCourse(c)));
@@ -3672,11 +3935,12 @@ const SOURCES = [
     }
     return out;
   },
-  async () => {
+  async (_, active) => {
     const out = [];
     const walk = async (path) => {
       const r = await orNull(portal.keep(`files ${path}`));
       for (const f of r?.data || []) {
+        if (!active()) return;
         const folder = f.type === 'folder';
         const to = folder ? `${path}${f.fullname}/` : path;
         out.push(hit('file', folder ? f.fullname : f.filename, path, 'folder', () => { ui.svc.tab = 'files'; ui.svc.path = to; delete cache.services; show('services'); }));
@@ -3686,20 +3950,22 @@ const SOURCES = [
     await walk('/');
     return out;
   },
-  async () => {
+  async (_, active) => {
     const r = await orNull(portal.ajax('core_calendar_get_action_events_by_timesort', deadlineArgs(), 'cache'));
+    if (!active()) return [];
     return (r?.data.events || []).map((e) => hit('deadline', e.name, e.course?.fullname || '', navIcon('deadlines'), () => show('deadlines')));
   },
-  async () => {
-    const list = await cachedPage('/grade/report/overview/index.php', parseGrades) || [];
+  async (_, active) => {
+    const list = await cachedPage('/grade/report/overview/index.php', parseGrades, active) || [];
     const out = list.map((g) => hit('grade', g.course, g.grade, navIcon('grades'), () => { show('grades'); if (g.url) openGrades(g); }));
     for (const g of list.filter((x) => x.url)) {
-      for (const r of await cachedPage(g.url.replace(BASE, ''), Parse.gradeDetail) || []) {
+      if (!active()) return [];
+      for (const r of await cachedPage(g.url.replace(BASE, ''), Parse.gradeDetail, active) || []) {
         if (r.kind === 'item') out.push(hit('grade', r.name, [g.course, r.grade].filter(Boolean).join(' · '), navIcon('grades'), () => { show('grades'); openGrades(g); }));
       }
       await breathe();
     }
-    for (const s of await cachedPage('/blocks/buttons/academic_progress.php', parseProgress) || []) {
+    for (const s of await cachedPage('/blocks/buttons/academic_progress.php', parseProgress, active) || []) {
       for (const r of s.rows) out.push(hit('grade', r.subject, [T(r.mark), s.name].filter(Boolean).join(' · '), navIcon('progress'), () => show('progress')));
     }
     return out;
@@ -3707,23 +3973,39 @@ const SOURCES = [
 ];
 
 async function buildIndex() {
+  const searchable = $('#pq').value.replace(/\s/g, '').length >= 2;
+  if (!searchable) return stopSearch();
+  if (indexing) return;
+  indexing = true;
   const run = ++indexRun;
-  found = [];
-  const uid = await myId().catch(() => null);
+  const active = () => run === indexRun && $('#palette').open;
+  if (courseTitles) await courseTitles;
+  if (!active()) return;
+  const uid = await myId(makeReads(false, active)).catch(() => null);
   for (const source of SOURCES) {
-    const part = await source(uid).catch(() => []);
-    if (run !== indexRun) return;
-    found.push(...part);
-    if ($('#palette').open && $('#pq').value.trim().length > 1) renderPalette();
+    if (!active()) return;
+    const part = await source(uid, active).catch(() => []);
+    if (!active()) return;
+    if (part.length) {
+      found.push(...part);
+      renderPalette();
+    }
   }
 }
 
 function renderPalette() {
   const words = $('#pq').value.toLowerCase().split(/\s+/).filter(Boolean);
   const nav = paletteItems().filter((it) => words.every((w) => it.label.toLowerCase().includes(w))).slice(0, 30);
-  const groups = words.join('').length < 2 ? [] : GROUPS.map(([key, title]) => ({
-    title, list: found.filter((it) => it.group === key && words.every((w) => it.hay.includes(w))).slice(0, GROUP_MAX),
-  })).filter((g) => g.list.length);
+  const matches = new Map();
+  if (words.join('').length >= 2) {
+    for (const it of found) {
+      const group = matches.get(it.group) || [];
+      if (group.length === GROUP_MAX || !words.every((w) => it.hay.includes(w))) continue;
+      group.push(it);
+      matches.set(it.group, group);
+    }
+  }
+  const groups = GROUPS.filter(([key]) => matches.has(key)).map(([key, title]) => ({ title, list: matches.get(key) }));
   items = [...nav, ...groups.flatMap((g) => g.list)];
   sel = Math.min(sel, Math.max(items.length - 1, 0));
   let n = 0;
@@ -3744,13 +4026,22 @@ function mark() {
 }
 
 function openPalette() {
-  $('#pq').value = '';
+  resetPalette();
   sel = 0;
   renderPalette();
   $('#palette').showModal();
-  if (cache.courses) buildIndex();
-  else views.courses.load().then((d) => { cache.courses = d; if ($('#palette').open) renderPalette(); }).catch(() => {}).finally(buildIndex);
+  // Course titles are navigation shortcuts even without a search query.
+  if (!cache.courses && !courseTitles) {
+    const epoch = accountEpoch;
+    const active = () => epoch === accountEpoch;
+    courseTitles = views.courses.load(makeReads(false, active)).then((d) => {
+      if (!active()) return;
+      cache.courses ||= d;
+      if ($('#palette').open) renderPalette();
+    }).catch(() => {}).finally(() => { if (active()) courseTitles = null; });
+  }
 }
+$('#palette').addEventListener('close', () => { if (!$('#palette').open) resetPalette(); });
 
 function runItem(i) {
   const it = items[i];
@@ -3759,7 +4050,7 @@ function runItem(i) {
   it.run();
 }
 
-$('#pq').addEventListener('input', () => { sel = 0; renderPalette(); });
+$('#pq').addEventListener('input', () => { sel = 0; renderPalette(); buildIndex(); });
 $('#pq').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, items.length - 1); mark(); e.preventDefault(); }
   else if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); mark(); e.preventDefault(); }
@@ -3794,21 +4085,39 @@ function renderProfile(p) {
 }
 // After logging out nothing of that person stays on screen or in memory.
 function forgetUser() {
+  const epoch = ++accountEpoch;
+  navigation++;
+  clearTimeout(syncTimer);
+  syncing = null;
+  syncAgain = false;
+  pulledAt = 0;
+  signed = { at: 0, list: null, pending: null };
+  courseTitles = null;
+  $('#palette').close();
+  resetPalette();
+  resetReader();
+  $('#study').close();
+  trimImages(true, true);
+  for (const k in cache) delete cache[k];
+  for (const k in loadedAt) delete loadedAt[k];
   profileData = null;
   myUserid = mySesskey = myContext = undefined;
   $('#me').hidden = true;
   setTimeout(() => { // after #me has folded away, so it doesn't go blank first
+    if (epoch !== accountEpoch || profileData) return;
     for (const el of document.querySelectorAll('#me .avatar, #profile .avatar')) { delete el.dataset.pic; el.replaceChildren(); }
     for (const id of ['me-name', 'me-sub', 'pp-name', 'pp-sub', 'pp-fields']) $(`#${id}`).replaceChildren();
   }, 300);
   setBadge('notifications', 0);
   setBadge('messages', 0);
-  Object.assign(ui.chat, { open: null, draft: null });
+  Object.assign(ui.chat, { open: null, draft: null, q: '' });
+  Object.assign(ui.course, { id: null, info: null, closed: new Set(), tab: 'content', q: '', todo: false });
   ui.notes.open = null;
   ui.svc.fs = null;
+  ui.svc.path = '/';
+  filesGen++;
   chatLive = null;
   parsedPages.clear();
-  found = [];
 }
 $('#pp-open').addEventListener('click', () => { $('#profile').hidePopover(); portal.open(`${BASE}/user/profile.php`); });
 
@@ -4051,13 +4360,16 @@ $('#settings').addEventListener('toggle', (e) => {
   if (e.newState === 'open') e.currentTarget.querySelectorAll('.seg').forEach(slide);
 });
 $('#collapse').addEventListener('click', toggleCollapse);
-$('#logout').addEventListener('click', async () => {
+async function logout() {
   $('#settings').hidePopover();
-  await portal.logout();
-  for (const k in cache) delete cache[k];
   forgetUser();
-  show(current, true);
-});
+  tools();
+  swap(skeleton(views[current].sk), true);
+  try { await portal.logout(); }
+  catch (e) { return swap(errorBox(e, logout), true); }
+  show(current === 'course' ? 'courses' : current, true);
+}
+$('#logout').addEventListener('click', logout);
 
 // ---- shortcuts (by physical key, so they work in the Russian layout too); ⌘ on macOS, Ctrl elsewhere ----
 

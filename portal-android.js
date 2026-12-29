@@ -6,15 +6,23 @@
   const RELOGIN = ['servicerequireslogin', 'invalidsesskey', 'requireloginerror'];
   const REPO_API = 'https://api.github.com/repos/RGB-Outl4w/UlSU-Portal-Desktop/releases';
   const native = (method, opts = {}) => Capacitor.nativePromise('UlPortal', method, opts);
+  const ownerKey = ios ? 'iosCacheOwner' : 'androidCacheOwner';
   let sesskey, userid, loginPromise;
+  let pendingDashboard, pendingPoll, pendingLogout;
   let sessionRevision = 0, signingOut = false;
   let declined = false; // the user closed the sign-in page: background reads must not reopen it
 
   // WebView's localStorage (app.js prefs: welcome seen, language, recent courses…) never reached disk
   // before Android killed the app. Mirror it in SharedPreferences through UlPrefs (sync, see UlPortalPlugin).
   if (window.UlPrefs) {
-    for (const [k, v] of Object.entries(JSON.parse(UlPrefs.load() || '{}'))) localStorage.setItem(k, v);
-    const sync = () => UlPrefs.save(JSON.stringify({ ...localStorage }));
+    let mirrored = UlPrefs.load() || '{}';
+    for (const [k, v] of Object.entries(JSON.parse(mirrored))) localStorage.setItem(k, v);
+    const sync = () => {
+      const json = JSON.stringify({ ...localStorage });
+      if (json === mirrored) return;
+      mirrored = null; // a failed commit can still change SharedPreferences in memory
+      if (UlPrefs.save(json)) mirrored = json;
+    };
     for (const m of ['setItem', 'removeItem', 'clear']) {
       const orig = Storage.prototype[m];
       Storage.prototype[m] = function (...args) { orig.apply(this, args); if (this === localStorage) sync(); };
@@ -41,15 +49,26 @@
   }
   if (!ios) window.addEventListener?.('ulportaltheme', applyAndroidTheme);
 
+  function checkSession(revision) {
+    if (revision !== sessionRevision || signingOut) throw new Error('SESSION_CHANGED');
+  }
+
+  function retireSession() {
+    signingOut = true;
+    sesskey = userid = loginPromise = pendingPoll = null;
+    return ++sessionRevision;
+  }
+
   // Network failures (no connection, DNS, portal down) become one recognisable error for the renderer.
   async function net(url, opts = {}) {
     const revision = sessionRevision;
-    if (ios && signingOut && !url.startsWith(BASE + '/login/logout.php?')) throw new Error('SESSION_CHANGED');
+    if (!url.startsWith(BASE + '/login/logout.php?')) checkSession(revision);
     let response;
     try {
       const request = { url, method: 'GET', responseType: 'text', ...opts };
       response = await (ios ? native('request', request) : Capacitor.nativePromise('CapacitorHttp', 'request', request));
     } catch (e) {
+      if (revision !== sessionRevision) throw new Error('SESSION_CHANGED');
       throw new Error(`OFFLINE: ${e.message}`);
     }
     if (revision !== sessionRevision) throw new Error('SESSION_CHANGED');
@@ -58,11 +77,13 @@
   const header = (res, name) => Object.entries(res.headers || {}).find(([k]) => k.toLowerCase() === name)?.[1] || '';
   const text = (res) => (typeof res.data === 'string' ? res.data : JSON.stringify(res.data));
   const fromB64 = (s) => {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
     const bin = atob(s), bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return bytes;
   };
   const toB64 = (bytes) => {
+    if (bytes.toBase64) return bytes.toBase64();
     let s = '';
     for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(s);
@@ -70,6 +91,8 @@
 
   // Disk copy of every read in IndexedDB (the WebView's own storage), so views open instantly and offline.
   // mode 'cache' answers from the copy only, as { at, data }.
+  const UNCLEARED = 'uncleared';
+  let cacheBlocked = globalThis.localStorage?.getItem?.(ownerKey) === UNCLEARED;
   const db = new Promise((ok, fail) => {
     const r = indexedDB.open('cache', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('c');
@@ -81,94 +104,143 @@
     return new Promise((ok, fail) => { const r = fn(s); r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); });
   };
   async function cached(key, fetcher, mode) {
-    const revision = cacheRevision;
+    const revision = cacheRevision, session = sessionRevision;
     const k = JSON.stringify(key);
     if (mode === 'cache') {
+      if (cacheBlocked || cacheClears || signingOut) throw new Error('NOCACHE');
       const hit = await store('readonly', (s) => s.get(k)).catch(() => null);
-      if (!hit || revision !== cacheRevision) throw new Error('NOCACHE');
+      if (!hit || revision !== cacheRevision || session !== sessionRevision) throw new Error('NOCACHE');
       return hit;
     }
+    checkSession(session);
     const data = await fetcher();
-    if (revision !== cacheRevision || cacheClears) return data;
+    checkSession(session);
+    if (revision !== cacheRevision || cacheClears || cacheBlocked) return data;
     store('readwrite', (s) => s.put({ at: Date.now(), data }, k)).catch((e) => console.warn('cache write failed', e));
     return data;
   }
 
   // Real portal login page in a native WebView; the user types everything, we only watch for landing logged in.
   function login() {
+    if (signingOut) return Promise.reject(new Error('SESSION_CHANGED'));
     if (declined && !loginPromise) return Promise.reject(new Error(T('Вход отменён')));
+    if (loginPromise) return loginPromise;
+    pendingPoll = null;
     const revision = sessionRevision;
-    loginPromise ||= native('login').then(async () => {
-      if (ios) {
-        if (revision !== sessionRevision) throw new Error('SESSION_CHANGED');
-        sesskey = userid = null;
-        await get('/my/?lang=ru', true);
-      }
-      setTimeout(() => listeners.signedIn.forEach((cb) => cb()));
+    loginPromise = native('login').then(async () => {
+      checkSession(revision);
+      sesskey = userid = null;
+      if (ios) await get('/my/?lang=ru', true);
+      setTimeout(() => {
+        if (revision === sessionRevision && !signingOut) listeners.signedIn.forEach((cb) => cb());
+      });
     }, (e) => {
+      checkSession(revision);
       declined = true;
       listeners.session.forEach((cb) => cb('expired'));
       throw e;
-    }).finally(() => { loginPromise = null; });
+    }).finally(() => { if (revision === sessionRevision) loginPromise = null; });
     return loginPromise;
   }
 
   const isMaintenance = (status, html) => status === 503 || /<body[^>]*\bpagelayout-maintenance\b/.test(html);
 
+  // A course may list other people's data-userid attributes. Only the portal
+  // configuration, page body and personal dashboard identify our cache owner.
+  const pageOwner = (html, personal) => Number(html.match(/\bM\.cfg\s*=\s*\{[^;]*?"userid"\s*:\s*"?(\d+)/)?.[1] ||
+    html.match(/<body\b[^>]*\bdata-userid="(\d+)"/i)?.[1] ||
+    (personal && html.match(/data-userid="(\d+)"/)?.[1]));
+
   async function get(p, afterLogin = false) {
+    const revision = sessionRevision;
     const res = await net(BASE + p);
+    checkSession(revision);
     const html = text(res);
     if (isMaintenance(res.status, html)) throw new Error('MAINTENANCE');
     if (/<body[^>]*\bnotloggedin\b/.test(html)) {
       if (afterLogin) throw new Error(T('Вход отменён'));
       await login();
+      checkSession(revision);
       return get(p, true);
     }
-    sesskey = html.match(/"sesskey":"(\w+)"/)?.[1] || sesskey;
-    const id = Number(html.match(/data-userid="(\d+)"/)?.[1] ||
-      (ios && html.match(/\bM\.cfg\s*=\s*\{[^;]*?"userid"\s*:\s*"?(\d+)/)?.[1]));
-    if (ios && id && localStorage.getItem('iosCacheOwner') !== String(id)) {
-      if (localStorage.getItem('iosCacheOwner')) {
-        const revision = ++sessionRevision;
-        await clearUserCache();
-        if (revision !== sessionRevision) throw new Error('SESSION_CHANGED');
-        localStorage.setItem('iosCacheOwner', String(id));
-        // Discard the previous student's rendered pages and outstanding user actions.
-        signingOut = true;
-        window.location.reload();
+    const id = pageOwner(html, /^\/my\/(?:[?#]|$)/.test(p));
+    if (id && id !== userid) {
+      let owner = userid || Number(localStorage.getItem(ownerKey));
+      if (!ios && !owner) {
+        // Upgrades from Android versions without an explicit cache owner can
+        // identify it from the old dashboard, before replacing that page.
+        const old = await cached(['get', '/my/'], null, 'cache').catch(() => null);
+        checkSession(revision);
+        owner = userid || (typeof old?.data === 'string' && pageOwner(old.data, true));
+      }
+      if (owner && owner !== id) {
+        const next = retireSession();
+        try {
+          await clearUserCache();
+          if (next === sessionRevision) localStorage.setItem(ownerKey, String(id));
+        } finally {
+          // Discard the old renderer even if the cache is now unavailable.
+          if (next === sessionRevision) window.location.reload();
+        }
         throw new Error('SESSION_CHANGED');
       }
-      localStorage.setItem('iosCacheOwner', String(id));
+      if (!localStorage.getItem(ownerKey)) localStorage.setItem(ownerKey, String(id));
+      if (!userid) setTimeout(() => {
+        if (revision === sessionRevision && id === userid && !signingOut) firstPoll();
+      }, 2000);
     }
-    if (id && !userid) setTimeout(firstPoll, 2000); // first unread counts right after sign-in/startup
     userid = id || userid;
+    sesskey = html.match(/"sesskey":"(\w+)"/)?.[1] || sesskey;
     return html;
   }
 
+  // Only share concurrent dashboard reads. Live authentication probes must
+  // always reach the portal and no resolved page is retained in memory.
+  function dashboard() {
+    if (pendingDashboard) return pendingDashboard;
+    const request = get('/my/').finally(() => {
+      if (pendingDashboard === request) pendingDashboard = null;
+    });
+    pendingDashboard = request;
+    return request;
+  }
+
   // ponytail: whole file as base64 over the bridge; a native download-to-file path if big videos show up.
-  async function file(url, afterLogin = false) {
+  async function file(url, forSave = false, afterLogin = false) {
+    const revision = sessionRevision;
     if (!url.startsWith(`${BASE}/`)) throw new Error('not a portal file');
     const res = await net(url, { responseType: 'arraybuffer' });
+    checkSession(revision);
     const type = header(res, 'content-type');
     // CapacitorHttp parses an application/json reply whatever responseType asked for: give its bytes back.
-    if (typeof res.data !== 'string') return { type, bytes: new TextEncoder().encode(JSON.stringify(res.data)) };
-    if (type.startsWith('text/html')) {
+    if (typeof res.data !== 'string') {
+      const bytes = new TextEncoder().encode(JSON.stringify(res.data));
+      return forSave ? { type, data: toB64(bytes) } : { type, bytes };
+    }
+    if (/^\s*(text\/html|application\/xhtml\+xml)\b/i.test(type)) {
       const html = new TextDecoder().decode(fromB64(res.data));
       if (/<body[^>]*\bnotloggedin\b/.test(html)) {
         if (afterLogin) throw new Error(T('Вход отменён'));
         await login();
-        return file(url, true);
+        checkSession(revision);
+        return file(url, forSave, true);
       }
       throw new Error(T('Портал вернул страницу вместо файла'));
     }
-    return { type, bytes: fromB64(res.data) };
+    // Both native save methods consume the original base64. Only decode when
+    // JavaScript needs bytes for an inline reader or to inspect a login page.
+    return forSave ? { type, data: res.data } : { type, bytes: fromB64(res.data) };
   }
 
   async function studyRead(id, url) {
+    const revision = sessionRevision;
+    checkSession(revision);
     try {
       const reply = await native('studyRead', { id, url });
+      checkSession(revision);
       return { url: reply.url, type: reply.type, bytes: fromB64(reply.data) };
     } catch (error) {
+      checkSession(revision);
       if (error.message === 'STUDY_EXPIRED') listeners.session.forEach((cb) => cb('expired'));
       throw error;
     }
@@ -177,8 +249,10 @@
   // Saved to Downloads and, unless open is false, opened in the system viewer; returns the file name.
   const savedNote = (name) => ios ? undefined : T('Сохранено в Загрузки: {0}', name);
   async function download(url, name, open = true) {
-    const { type, bytes } = await file(url);
-    return (await native('save', { name, type, data: toB64(bytes), open, note: savedNote(name) })).name;
+    const revision = sessionRevision;
+    const { type, data } = await file(url, true);
+    checkSession(revision);
+    return (await native('save', { name, type, data, open, note: savedNote(name) })).name;
   }
 
   // Octet-stream, whatever the file is: MediaStore keeps the name as given, and may add its own extension
@@ -191,10 +265,13 @@
   }
 
   async function saveFolder(name, files) {
+    const revision = sessionRevision;
     for (const [i, f] of files.entries()) {
-      const { type, bytes } = await file(f.url);
+      checkSession(revision);
+      const { type, data } = await file(f.url, true);
+      checkSession(revision);
       await native('save', {
-        name: Parse.fileName(f.path.at(-1)), type, data: toB64(bytes), open: false,
+        name: Parse.fileName(f.path.at(-1)), type, data, open: false,
         dir: [name, ...f.path.slice(0, -1)].map(Parse.fileName).join('/'),
         note: i === files.length - 1 ? savedNote(name) : undefined,
       });
@@ -203,7 +280,9 @@
   }
 
   async function upload({ itemid, filepath, name, bytes }) {
-    if (!sesskey) await get('/my/');
+    const revision = sessionRevision;
+    if (!sesskey) await dashboard();
+    checkSession(revision);
     const fields = { sesskey, repo_id: '4', itemid, savepath: filepath, title: name, overwrite: '0', author: '', license: 'allrightsreserved' };
     const res = await net(`${BASE}/repository/repository_ajax.php?action=upload`, {
       method: 'POST',
@@ -222,7 +301,9 @@
   }
 
   async function post(p, fields) {
-    if (!sesskey) await get('/my/');
+    const revision = sessionRevision;
+    if (!sesskey) await dashboard();
+    checkSession(revision);
     const res = await net(BASE + p, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -243,20 +324,24 @@
   }
 
   async function ajax(methodname, args, retried) {
-    if (!sesskey) await get('/my/');
+    const revision = sessionRevision;
+    if (!sesskey) await dashboard();
+    checkSession(revision);
+    const key = sesskey;
     const r = await call(methodname, args);
+    checkSession(revision);
     if (!r.error) return r.data;
     const code = r.exception?.errorcode || r.errorcode;
     if (code === 'sitemaintenance') throw new Error('MAINTENANCE');
     if (!retried && RELOGIN.includes(code)) {
-      sesskey = null;
-      if (ios && !/_get_/.test(methodname)) {
-        listeners.session.forEach((cb) => cb('expired'));
+      const expired = key === sesskey;
+      if (expired) sesskey = null;
+      if (!/_get_/.test(methodname) && methodname !== 'core_message_message_search_users') {
+        if (expired) listeners.session.forEach((cb) => cb('expired'));
         throw new Error(code);
       }
-      const revision = sessionRevision;
-      await get('/my/');
-      if (revision !== sessionRevision) throw new Error('SESSION_CHANGED');
+      if (!sesskey) await dashboard();
+      checkSession(revision);
       return ajax(methodname, args, true);
     }
     throw new Error(r.exception?.message || code);
@@ -326,11 +411,28 @@
       messages: conversations.data.conversations.filter((c) => c.unreadcount > 0).length,
     };
   }
-  async function poll() {
-    if (loginPromise) return null; // the sign-in page is open: the session is being replaced
+  function poll(afterAction = false) {
+    if (loginPromise || signingOut) return Promise.resolve(null);
+    if (!pendingPoll) {
+      const run = {};
+      pendingPoll = run;
+      run.promise = runPoll(run);
+      return run.promise;
+    } else if (afterAction) {
+      // Marking messages read during a check needs a fresh result. Startup,
+      // resume and timer checks simply join whichever request is running.
+      pendingPoll.trailing = true;
+    }
+    return pendingPoll.promise;
+  }
+  async function runPoll(run) {
     try {
-      const r = await (ios ? iosPoll() : native('poll'));
-      if (!r) return null;
+      let r;
+      do {
+        run.trailing = false;
+        r = await (ios ? iosPoll() : native('poll')).catch(() => null);
+      } while (run === pendingPoll && run.trailing);
+      if (run !== pendingPoll || !r) return null;
       listeners.session.forEach((cb) => cb(r.session));
       if (r.session !== 'ok') return null;
       const unread = { notifications: r.notifications, messages: r.messages };
@@ -338,6 +440,8 @@
       return unread;
     } catch {
       return null; // offline; the next tick retries
+    } finally {
+      if (run === pendingPoll) pendingPoll = null;
     }
   }
   function firstPoll() {
@@ -347,7 +451,28 @@
   setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 
-  const clearCache = () => store('readwrite', (s) => s.clear());
+  async function clearCache() {
+    try {
+      // Request success alone does not mean the transaction committed.
+      const tx = (await db).transaction('c', 'readwrite');
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error || new Error('CACHE_CLEAR_FAILED'));
+        tx.objectStore('c').clear();
+      });
+    } catch (error) {
+      // Keep stale snapshots inaccessible across WebView reloads. The portal
+      // remains usable online until the next successful clear.
+      cacheBlocked = true;
+      localStorage.setItem(ownerKey, UNCLEARED);
+      throw error;
+    }
+    if (cacheBlocked) {
+      if (userid) localStorage.setItem(ownerKey, String(userid));
+      else localStorage.removeItem(ownerKey);
+      cacheBlocked = false;
+    }
+  }
   let widgetQueue = Promise.resolve();
   let widgetRevision = 0;
   let widgetWritten = 0;
@@ -376,6 +501,7 @@
   }
 
   async function clearUserCache(beforeClear) {
+    pendingDashboard = null;
     cacheRevision++;
     cacheClears++;
     const widget = ios ? null : resetWidget().catch(() => {});
@@ -388,13 +514,31 @@
     }
   }
 
+  function logout() {
+    if (pendingLogout) return pendingLogout;
+    const key = sesskey;
+    retireSession();
+    declined = false;
+    pendingLogout = clearUserCache(async () => {
+      if (key) await net(`${BASE}/login/logout.php?sesskey=${key}`).catch(() => {});
+      await native('clearCookies');
+    }).then(() => localStorage.removeItem(ownerKey)).catch(error => {
+      if (cacheBlocked) window.location.reload();
+      throw error;
+    }).finally(() => {
+      pendingLogout = null;
+      signingOut = false;
+    });
+    return pendingLogout;
+  }
+
   const DOCS = ['PRIVACY.md', 'PRIVACY.ru.md', 'NOTICE.md', 'LICENSE', 'LICENSE.ru.md', 'THIRD_PARTY_NOTICES.md'];
 
   window.portal = {
     platform: ios ? 'ios' : 'android',
-    get: (p, mode) => (mode === 'live' ? get(p) : cached(['get', p], () => get(p), mode)),
+    get: (p, mode) => (mode === 'live' ? get(p) : cached(['get', p], p === '/my/' ? dashboard : () => get(p), mode)),
     post,
-    file,
+    file: (url) => file(url),
     studyRead,
     studyCancel: (id) => native('studyCancel', { id }),
     studyCopy: (text) => native('studyCopy', { text }),
@@ -410,15 +554,7 @@
     ajax: (m, a, mode) => (/_get_/.test(m) ? cached(['ajax', m, a], () => ajax(m, a), mode)
       : mode === 'cache' ? Promise.reject(new Error('NOCACHE')) : ajax(m, a)),
     open: (url) => native('open', { url }),
-    logout: () => clearUserCache(async () => {
-      if (ios) { signingOut = true; sessionRevision++; }
-      if (sesskey) await net(`${BASE}/login/logout.php?sesskey=${sesskey}`).catch(() => {});
-      sesskey = null;
-      userid = null;
-      declined = false;
-      if (ios) localStorage.removeItem('iosCacheOwner');
-      await native('clearCookies');
-    }).finally(() => { signingOut = false; }),
+    logout,
     theme: async (mode) => {
       const result = await native('theme', { mode });
       if (!ios && result) applyAndroidTheme(result);
@@ -435,7 +571,7 @@
     checkUpdate,
     installUpdate,
     onUpdateProgress: (cb) => Capacitor.nativeCallback('UlPortal', 'addListener', { eventName: 'updateProgress' }, (d) => cb(d.p)),
-    poll,
+    poll: () => poll(true),
     allowLogin: async () => { declined = false; },
     onSignedIn: (cb) => listeners.signedIn.push(cb),
     onUnread: (cb) => listeners.unread.push(cb),
