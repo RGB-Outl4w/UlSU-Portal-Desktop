@@ -29,33 +29,33 @@ import WebKit
                 "Set-Cookie": "MoodleSession=" + value + "; Path=/; Secure; HttpOnly; SameSite=Lax" + extra
             ], for: url)[0]
         }
+        async let first: Void = PortalSession.restoreOnce(in: store)
+        async let second: Void = PortalSession.restoreOnce(in: store)
+        _ = await (first, second)
         let prior = await store.allCookies()
         if phase == "empty" { return prior.isEmpty ? "ok" : "logout failed" }
         if phase == "login" {
-            guard prior.isEmpty, PortalSession.persistent(sample("explicit", "; Max-Age=60")) == nil,
-                  PortalSession.persistent(sample("", "; Max-Age=0")) == nil else { return "expiry policy" }
-            guard PortalSession.persistent(sample("first")) != nil else { return "source conversion" }
+            guard prior.isEmpty else { return "unexpected existing session" }
             await store.setCookie(sample("first"))
-            guard let stored = await store.allCookies().first else { return "fixture missing" }
-            guard stored.domain == "portal.ulsu.ru", stored.path == "/", stored.isSecure else { return "scope" }
-            guard stored.isSessionOnly, stored.expiresDate == nil else { return "source expiry" }
-            guard PortalSession.persistent(stored) != nil else { return "WebKit conversion" }
             await PortalSession.persistCurrent(in: store)
         } else {
             guard prior.count == 1, let cookie = prior.first else { return "missing after restart" }
             guard cookie.value == (phase == "rotate" ? "first" : "second") else { return "stale session" }
             guard cookie.isSecure, cookie.isHTTPOnly, cookie.path == "/", cookie.domain == url.host,
                   cookie.sameSitePolicy == sample("reference").sameSitePolicy else { return "cookie flags" }
-            guard !cookie.isSessionOnly, let expiry = cookie.expiresDate,
-                  abs(expiry.timeIntervalSinceNow - 2592000) < 300 else { return "cookie lifetime" }
-            if phase == "logout" {
+            if phase == "logout" || phase == "expire" {
+                if phase == "logout" { PortalSession.forget() }
+                else { PortalSession.received(sample("expired", "; Max-Age=0")) }
                 await data.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                 return "ok"
             }
-            guard let rotated = PortalSession.persistent(sample("second")) else { return "rotation" }
-            await store.setCookie(rotated)
+            PortalSession.received(sample("second"))
         }
-        guard let saved = await store.allCookies().first, !saved.isSessionOnly else { return "not persistent" }
+        guard UserDefaults.standard.string(forKey: "portal.session.marker") != nil else { return "secure store unavailable" }
+        // Force a genuinely empty browser cookie store for the next process.
+        await data.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        await PortalSession.restoreOnce(in: store)
+        guard await store.allCookies().isEmpty else { return "restored twice" }
         return "ok"
     }
 

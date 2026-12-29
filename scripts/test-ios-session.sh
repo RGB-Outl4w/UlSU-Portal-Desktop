@@ -24,14 +24,23 @@ cat > "$app/Info.plist" <<EOF
 EOF
 xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   ios/App/App/PortalSession.swift ios/App/App/PortalLoginStyle.swift test-fixtures/session/SessionProbe.swift -o "$app/SessionProbe"
-codesign --force --sign - "$app"
+# The disposable simulator app needs its own Keychain namespace. No device
+# signing identity, shared access group or release entitlements are involved.
+cat > "$tmp/probe.plist" <<EOF
+<plist version="1.0"><dict>
+<key>application-identifier</key><string>LOCALTEST0.$id</string>
+<key>keychain-access-groups</key><array><string>LOCALTEST0.$id</string></array>
+</dict></plist>
+EOF
+codesign --force --sign - --entitlements "$tmp/probe.plist" "$app"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 data=$(xcrun simctl get_app_container "$device" "$id" data)
 failed=0
-for phase in style login rotate logout empty; do
-  SIMCTL_CHILD_PORTAL_TEST_PHASE="$phase" xcrun simctl launch "$device" "$id"
+for phase in style login rotate expire empty login rotate logout empty; do
   file="$data/Documents/$phase"
+  rm -f "$file"
+  SIMCTL_CHILD_PORTAL_TEST_PHASE="$phase" xcrun simctl launch "$device" "$id"
   for i in {1..45}; do test ! -f "$file" || break; sleep 1; done
   echo "$phase $(cat "$file")"
   if ! test "$(cat "$file")" = ok; then failed=1; fi

@@ -90,7 +90,13 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
             browser.topAnchor.constraint(equalTo: safe.topAnchor),
             browser.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         ])
-        browser.load(URLRequest(url: startURL))
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await PortalSession.restoreOnce(in: browser.configuration.websiteDataStore.httpCookieStore)
+            guard !closing else { return }
+            if login != nil { PortalSession.forget() }
+            browser.load(URLRequest(url: startURL))
+        }
     }
 
     @objc private func refresh() { browser.reload() }
@@ -129,8 +135,9 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        guard !closing, let url = view.url, PortalRequest.isPortal(url),
-              !["login", "auth", "mfa"].contains(where: { url.path.lowercased().contains($0) }) else { return }
+        guard !closing, let url = view.url, PortalRequest.isPortal(url) else { return }
+        if url.path.lowercased() == "/login/index.php" { PortalSession.forget() }
+        guard !["login", "auth", "mfa"].contains(where: { url.path.lowercased().contains($0) }) else { return }
         view.evaluateJavaScript("!document.body.classList.contains('notloggedin') && (Number(document.body.dataset.userid || window.M?.cfg?.userid) > 0 || !!document.querySelector('a[href*=\"/login/logout.php\"]'))") {
             [weak self] value, _ in
             guard let self, !self.closing, value as? Bool == true, view.url == url else { return }
