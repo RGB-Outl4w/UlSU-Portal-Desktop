@@ -43,6 +43,7 @@
     },
     "files": [
       "main.js",
+      "portal-session.js",
       "alerts.js",
       "gigachat.js",
       "gigachat-root.crt",

@@ -114,6 +114,7 @@ struct PortalRequest {
             try Task.checkCancellation()
             guard let url = request.url, !study || studyAllowed(url) else { throw Failure("STUDY_MISSING") }
             if isPortal(url) {
+                await PortalSession.restoreOnce(in: store.httpCookieStore)
                 // Use an ephemeral jar for the RFC domain/path/expiry selection only.
                 let jar = URLSessionConfiguration.ephemeral.httpCookieStorage
                 for cookie in await store.httpCookieStore.allCookies() { jar?.setCookie(cookie) }
@@ -128,16 +129,19 @@ struct PortalRequest {
             try Task.checkCancellation()
             let (body, response) = try await read(session, request, study: study, deadline: deadline)
             try Task.checkCancellation()
-            let headers = response.allHeaderFields as? [String: String] ?? [:]
             let status = response.statusCode
             if isPortal(url) {
+                if status == 401 { PortalSession.forget() }
+                let headers = response.value(forHTTPHeaderField: "Set-Cookie").map { ["Set-Cookie": $0] } ?? [:]
                 for cookie in HTTPCookie.cookies(withResponseHeaderFields: headers, for: url) {
                     try Task.checkCancellation()
+                    PortalSession.received(cookie)
                     await store.httpCookieStore.setCookie(cookie)
                 }
                 if (300...399).contains(status), let location = response.value(forHTTPHeaderField: "Location") {
                     guard let next = URL(string: location, relativeTo: url)?.absoluteURL, isPortal(next),
                           request.httpMethod == "GET" || [301, 302, 303].contains(status) else { throw Failure("STUDY_MISSING") }
+                    if next.path.lowercased() == "/login/index.php" { PortalSession.forget() }
                     if study && (next.path.hasPrefix("/login/") || next.path.hasPrefix("/auth/")) { throw Failure("STUDY_EXPIRED") }
                     request = URLRequest(url: next)
                     continue

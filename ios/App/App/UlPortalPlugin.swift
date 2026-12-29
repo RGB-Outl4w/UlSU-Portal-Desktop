@@ -115,9 +115,11 @@ public final class UlPortalPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func clearCookies(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.browser?.close()
+            PortalSession.forget()
             let pending = Array(self.requests.values)
             pending.forEach { $0.cancel() }
             for task in pending { await task.value }
+            await PortalSession.restoreOnce(in: self.store.httpCookieStore)
             await self.store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
             call.resolve()
         }

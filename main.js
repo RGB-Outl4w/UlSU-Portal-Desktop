@@ -27,7 +27,7 @@ app.setPath('userData', process.env.ULPORTAL_SMOKE
 const BASE = 'https://portal.ulsu.ru';
 const PARTITION = 'persist:ulsu';
 const RELOGIN = ['servicerequireslogin', 'invalidsesskey', 'requireloginerror'];
-const KEEP_DAYS = 30;            // how long the saved MoodleSession cookie lives on disk
+const { installSessionPolicy, flushOnQuit } = require('./portal-session');
 const POLL_MS = 3 * 60 * 1000;   // unread check + keepalive interval; tune from session.log
 // Dev runs electron.exe, so autostart must pass the app folder too.
 const LOGIN_ARGS = app.isPackaged ? ['--hidden'] : [app.getAppPath(), '--hidden'];
@@ -131,6 +131,7 @@ function login() {
       done = true; lastOk = Date.now(); log('logged in'); setSession('ok'); win.close();
       // The sign-in page's RU | EN switch sets the whole session's language; the app reads pages in Russian.
       await net(`${BASE}/my/?lang=ru`).catch(() => {});
+      await ses.cookies.flushStore().catch(() => {});
       resolve();
       if (!quitting) mainWin?.webContents.send('signed-in');
     };
@@ -624,8 +625,8 @@ async function poll() {
     const dead = [notes, convs].find((r) => r.error);
     if (dead) {
       const code = dead.exception?.errorcode || dead.errorcode;
-      if (code === 'dmlreadexception') return null; // temporary database failure, keep the session
       if (code === 'sitemaintenance') { setSession('maintenance'); return null; }
+      if (!RELOGIN.includes(code)) return null; // unrelated service failures do not end a session
       log(`session lost (${code}), ${Math.round((Date.now() - lastOk) / 60000)} min after last ok poll`);
       sesskey = null;
       setSession('expired');
@@ -658,19 +659,6 @@ async function poll() {
     log(`poll failed: ${e.message}`); // offline; keep sesskey and retry next tick
     return null;
   }
-}
-
-// MoodleSession has no expiry, so Chromium drops it on exit. Re-set it with an expiry to keep it on disk.
-function persistSessionCookie() {
-  ses.cookies.on('changed', (_e, c, _cause, removed) => {
-    if (removed || !c.session || c.name !== 'MoodleSession') return;
-    ses.cookies.set({
-      url: BASE, name: c.name, value: c.value, path: c.path,
-      domain: c.hostOnly ? undefined : c.domain,
-      secure: c.secure, httpOnly: c.httpOnly, sameSite: c.sameSite,
-      expirationDate: Date.now() / 1000 + KEEP_DAYS * 86400,
-    }).then(() => ses.cookies.flushStore()).catch((e) => log(`cookie persist failed: ${e.message}`));
-  });
 }
 
 // A portal/login window that can't reach the site shows offline.html (with Повторить) instead of white.
@@ -775,7 +763,14 @@ app.on('activate', () => mainWin && showMain()); // macOS: Dock icon click bring
 app.whenReady().then(() => {
   ses = session.fromPartition(PARTITION);
   try { lang = JSON.parse(fs.readFileSync(LANG_FILE(), 'utf8')); } catch { lang = app.getLocale().startsWith('ru') ? 'ru' : 'en'; }
-  persistSessionCookie();
+  // Local-only evidence for reopen reports. A present cookie does not prove
+  // that Moodle still accepts it. Never log the cookie, user, URL or error.
+  ses.cookies.get({ url: BASE, name: 'MoodleSession' }).then(
+    items => log('startup: portal cookie ' + (items.length ? 'present' : 'absent')),
+    () => log('startup: portal cookie store unavailable')
+  ).catch(() => {});
+  const flushCookies = installSessionPolicy(ses);
+  flushOnQuit(app, flushCookies);
   ses.on('will-download', (_e, item, wc) => {
     const win = BrowserWindow.fromWebContents(wc);
     if (win && win !== mainWin && !win.isVisible()) item.once('done', () => win.destroy()); // see quietPopups
@@ -907,6 +902,7 @@ app.whenReady().then(() => {
     if (key) await ses.fetch(BASE + '/login/logout.php?sesskey=' + key).catch(() => {});
     // Not localStorage: it holds the settings (Сегодня layout, theme), which are not personal data of the portal.
     await ses.clearStorageData({ storages: ['cookies', 'filesystem', 'indexdb', 'shadercache', 'serviceworkers', 'cachestorage'] });
+    await flushCookies();
     await clearDisk(); // cached pages hold personal data
     log('logged out');
   });
@@ -983,6 +979,6 @@ app.whenReady().then(() => {
   powerMonitor.on('resume', () => setTimeout(poll, 10_000)); // give network time to come back
 });
 
-app.on('before-quit', () => { quitting = true; ses?.cookies.flushStore(); });
+app.on('before-quit', () => { quitting = true; });
 // Main window only hides, so this fires just on quit; keep it from quitting early otherwise.
 app.on('window-all-closed', () => {});

@@ -53,6 +53,7 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     private let startURL: URL
     private var login: CAPPluginCall?
     private var closing = false
+    private var saveSession: Task<Void, Never>?
     private var attachment: WKDownload?
     private var attachmentURL: URL?
 
@@ -61,6 +62,7 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
         self.login = login
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
+        PortalLoginStyle.install(on: config)
         browser = WKWebView(frame: .zero, configuration: config)
         super.init(nibName: nil, bundle: nil)
     }
@@ -88,7 +90,13 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
             browser.topAnchor.constraint(equalTo: safe.topAnchor),
             browser.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         ])
-        browser.load(URLRequest(url: startURL))
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await PortalSession.restoreOnce(in: browser.configuration.websiteDataStore.httpCookieStore)
+            guard !closing else { return }
+            if login != nil { PortalSession.forget() }
+            browser.load(URLRequest(url: startURL))
+        }
     }
 
     @objc private func refresh() { browser.reload() }
@@ -98,6 +106,7 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     private func finish(_ success: Bool) {
         guard !closing else { return }
         closing = true
+        saveSession?.cancel()
         browser.stopLoading()
         attachment?.cancel { _ in }
         clearAttachment()
@@ -126,11 +135,18 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        guard login != nil, let url = view.url, PortalRequest.isPortal(url),
-              !["login", "auth", "mfa"].contains(where: { url.path.lowercased().contains($0) }) else { return }
+        guard !closing, let url = view.url, PortalRequest.isPortal(url) else { return }
+        if url.path.lowercased() == "/login/index.php" { PortalSession.forget() }
+        guard !["login", "auth", "mfa"].contains(where: { url.path.lowercased().contains($0) }) else { return }
         view.evaluateJavaScript("!document.body.classList.contains('notloggedin') && (Number(document.body.dataset.userid || window.M?.cfg?.userid) > 0 || !!document.querySelector('a[href*=\"/login/logout.php\"]'))") {
             [weak self] value, _ in
-            if value as? Bool == true, view.url == url { self?.finish(true) }
+            guard let self, !self.closing, value as? Bool == true, view.url == url else { return }
+            self.saveSession?.cancel()
+            self.saveSession = Task { @MainActor [weak self] in
+                await PortalSession.persistCurrent(in: view.configuration.websiteDataStore.httpCookieStore)
+                guard !Task.isCancelled, let self, self.login != nil, view.url == url else { return }
+                self.finish(true)
+            }
         }
     }
 

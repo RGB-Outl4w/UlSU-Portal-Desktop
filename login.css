@@ -1,5 +1,5 @@
 /* The portal's own sign-in pages (password, then the MAX code), dressed in the app's look. Injected by
-   main.js (desktop sign-in window) and UlPortalPlugin.java (Android) on sign-in paths only. Only colours,
+   main.js (desktop), UlPortalPlugin.java (Android) and PortalLoginStyle.swift (iOS) on sign-in paths only. Only colours,
    sizes and the header change: the form, its fields and where they are sent stay the portal's own.
    The logo is logo.svg with its text as outlines (no font needed). */
 :root {
@@ -90,7 +90,13 @@ html body .forgetpass a { color: var(--ulp-muted) !important; -webkit-text-fill-
 #loginwait-root .tw-text-slate-900, #loginwait-root .tw-text-slate-800 { color: var(--ulp-text) !important; }
 #loginwait-root button.tw-bg-white { background: var(--ulp-accent) !important; color: #fff !important; }
 html body #loginwait-root .loginwait-code-digit:not(:focus):not(.loginwait-code-error):not([class*="tw-border-red"]) { border-color: var(--ulp-line) !important; }
-html body #loginwait-root button.loginwait-confirm-btn { background-color: var(--ulp-accent) !important; }
+html body #loginwait-root button.loginwait-confirm-btn {
+  background-color: var(--ulp-accent) !important; color: #fff !important;
+  min-height: 48px; border-radius: 12px; font-size: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  html body #loginwait-root button.loginwait-confirm-btn { color: #101828 !important; }
+}
 html body #loginwait-root .loginwait-resend-btn:not(:disabled), html body #loginwait-root .loginwait-skip-btn, html body #loginwait-root .loginwait-success-continue-btn { color: var(--ulp-accent) !important; }
 @media (prefers-color-scheme: dark) {
   #loginwait-portal { filter: invert(1) hue-rotate(180deg); } /* the MAX logo has black lettering */

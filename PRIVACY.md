@@ -13,10 +13,10 @@ ULSU Portal Desktop is an open-source app made by an individual student (see [NO
 | Data | Where it comes from | Where it is kept | Why |
 |---|---|---|---|
 | Login, password, MAX code | You type them on the portal's login page | **Nowhere by the app.** They go straight from the portal page to the portal | To sign in. The app never reads these fields |
-| Portal session cookie (`MoodleSession`) and other portal cookies | Set by portal.ulsu.ru after sign-in | Your computer, app data folder, up to 30 days | So you don't have to sign in and enter a MAX code every time |
+| Portal session cookie (`MoodleSession`) and other portal cookies | Set by portal.ulsu.ru after sign-in | Local app cookie store. For MoodleSession without an expiry the app sets a lifetime of up to 30 days. The portal may end the session sooner | So you don't have to sign in and enter a MAX code every time |
 | Copies of portal pages and data (schedule, courses, grades, messages, profile, names of your personal files…) | portal.ulsu.ru | Your computer, app data folder (`cache`) | To open instantly, work offline and search. Search reads these copies; its index stays in memory and is not saved |
 | Presentations you open | portal.ulsu.ru | Your computer, app data folder (`opened`); on Android, Downloads | So your system app can open them. Clear cache and Log out remove the `opened` folder |
-| Session log (time of sign-in, sign-out, lost sessions; no personal content) | The app | Your computer (`session.log`) | To understand how long portal sessions last |
+| Session log (sign-in, sign-out, lost sessions and whether a portal cookie was present at startup, without its value) | The app | Your computer (`session.log`) | To understand how long portal sessions last |
 | Settings (theme, language, accent, collapsed sidebar, sort order, Today layout) | You | Your computer | To remember your choices |
 | Courses filter and sort | You | The portal's own settings for your account (the same ones its Course overview uses) | So the app and the website show the same choice on every device |
 | Archived chats, pinned chats and their order, chats you marked unread | You | Your computer, plus a small file `ulportal-sync/sync.json` in your personal files on the portal | So these choices are the same on all your devices. Deleting that folder on the portal stops sharing them; each device keeps its own copy |
@@ -25,7 +25,7 @@ ULSU Portal Desktop is an open-source app made by an individual student (see [NO
 
 The app data folder is `%APPDATA%\ulportal` on Windows and `~/Library/Application Support/ulportal` on macOS. On Android everything stays in the app's private storage, which other apps can't read; uninstalling the app deletes it. The Android background check (about every 15 minutes) talks only to portal.ulsu.ru, and its notifications are created on the phone itself.
 
-**iOS (experimental).** Sign-in opens the university page in a separate WKWebView. Native requests use cookies from that store only for direct requests to portal.ulsu.ru. Preferences and the offline cache stay in the app container. The optional GigaChat key uses the iOS Keychain. Exported documents remain in Files after logout. Delete them separately, including copies shared with other apps. Message checks run in the foreground. You sign and update the IPA separately. The app does not receive your signing credentials.
+**iOS (experimental).** Sign-in opens the university page in a separate WKWebView. Native requests use cookies from that store only for direct requests to portal.ulsu.ru. Preferences and the offline cache stay in the app container. To restore a confirmed sign-in after restart, the app keeps its session cookie in the device-only iOS Keychain for up to 30 days. Logging out removes this entry. The optional GigaChat key is stored separately in Keychain. Exported documents remain in Files after logout. Delete them separately, including copies shared with other apps. Message checks run in the foreground. You sign and update the IPA separately. The app does not receive your signing credentials.
 
 ## Where data is sent
 

@@ -1,0 +1,37 @@
+name: Apple session restart
+on:
+  pull_request:
+    paths:
+      - 'portal-session*.js'
+      - 'login.css'
+      - 'ios/App/App/Portal*.swift'
+      - 'scripts/test-ios-session.sh'
+      - 'test-fixtures/session/**'
+      - '.github/workflows/apple-session.yml'
+concurrency:
+  group: apple-session-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  restart:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test portal-session.test.js
+      - run: npm run ios:sync
+      - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - run: bash scripts/test-ios-session.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-sign-in
+          path: |
+            ${{ runner.temp }}/fixture-0.png
+            ${{ runner.temp }}/fixture-1.png

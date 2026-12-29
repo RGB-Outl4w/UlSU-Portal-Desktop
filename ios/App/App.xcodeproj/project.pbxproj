@@ -19,6 +19,8 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		135003A32FE993A70072D4E8 /* GigaChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135003A22FE993A50072D4E8 /* GigaChat.swift */; };
 		135002A32FE993A70072D4E8 /* PortalRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135002A22FE993A50072D4E8 /* PortalRequest.swift */; };
+		135004A32FE993A70072D4E8 /* PortalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135004A22FE993A50072D4E8 /* PortalSession.swift */; };
+		135005A32FE993A70072D4E8 /* PortalLoginStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135005A22FE993A50072D4E8 /* PortalLoginStyle.swift */; };
 		135001A32FE993A70072D4E8 /* UlPortalPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135001A22FE993A50072D4E8 /* UlPortalPlugin.swift */; };
 		135000A32FE993A70072D4E8 /* PortalViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 135000A22FE993A50072D4E8 /* PortalViewController.swift */; };
 /* End PBXBuildFile section */
@@ -37,6 +39,8 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		135003A22FE993A50072D4E8 /* GigaChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GigaChat.swift; sourceTree = "<group>"; };
 		135002A22FE993A50072D4E8 /* PortalRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalRequest.swift; sourceTree = "<group>"; };
+		135004A22FE993A50072D4E8 /* PortalSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalSession.swift; sourceTree = "<group>"; };
+		135005A22FE993A50072D4E8 /* PortalLoginStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalLoginStyle.swift; sourceTree = "<group>"; };
 		135001A22FE993A50072D4E8 /* UlPortalPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UlPortalPlugin.swift; sourceTree = "<group>"; };
 		135000A22FE993A50072D4E8 /* PortalViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalViewController.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -77,6 +81,8 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				135003A22FE993A50072D4E8 /* GigaChat.swift */,
 				135002A22FE993A50072D4E8 /* PortalRequest.swift */,
+				135004A22FE993A50072D4E8 /* PortalSession.swift */,
+				135005A22FE993A50072D4E8 /* PortalLoginStyle.swift */,
 				135001A22FE993A50072D4E8 /* UlPortalPlugin.swift */,
 				135000A22FE993A50072D4E8 /* PortalViewController.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
@@ -178,6 +184,8 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				135003A32FE993A70072D4E8 /* GigaChat.swift in Sources */,
 				135002A32FE993A70072D4E8 /* PortalRequest.swift in Sources */,
+				135004A32FE993A70072D4E8 /* PortalSession.swift in Sources */,
+				135005A32FE993A70072D4E8 /* PortalLoginStyle.swift in Sources */,
 				135001A32FE993A70072D4E8 /* UlPortalPlugin.swift in Sources */,
 				135000A32FE993A70072D4E8 /* PortalViewController.swift in Sources */,
 			);
