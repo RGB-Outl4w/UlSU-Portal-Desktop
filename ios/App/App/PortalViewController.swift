@@ -53,6 +53,7 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     private let startURL: URL
     private var login: CAPPluginCall?
     private var closing = false
+    private var saveSession: Task<Void, Never>?
     private var attachment: WKDownload?
     private var attachmentURL: URL?
 
@@ -98,6 +99,7 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     private func finish(_ success: Bool) {
         guard !closing else { return }
         closing = true
+        saveSession?.cancel()
         browser.stopLoading()
         attachment?.cancel { _ in }
         clearAttachment()
@@ -126,11 +128,17 @@ final class PortalBrowser: UIViewController, WKNavigationDelegate, WKUIDelegate 
     }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        guard login != nil, let url = view.url, PortalRequest.isPortal(url),
+        guard !closing, let url = view.url, PortalRequest.isPortal(url),
               !["login", "auth", "mfa"].contains(where: { url.path.lowercased().contains($0) }) else { return }
         view.evaluateJavaScript("!document.body.classList.contains('notloggedin') && (Number(document.body.dataset.userid || window.M?.cfg?.userid) > 0 || !!document.querySelector('a[href*=\"/login/logout.php\"]'))") {
             [weak self] value, _ in
-            if value as? Bool == true, view.url == url { self?.finish(true) }
+            guard let self, !self.closing, value as? Bool == true, view.url == url else { return }
+            self.saveSession?.cancel()
+            self.saveSession = Task { @MainActor [weak self] in
+                await PortalSession.persistCurrent(in: view.configuration.websiteDataStore.httpCookieStore)
+                guard !Task.isCancelled, let self, self.login != nil, view.url == url else { return }
+                self.finish(true)
+            }
         }
     }
 

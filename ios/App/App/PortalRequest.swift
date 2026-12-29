@@ -128,12 +128,12 @@ struct PortalRequest {
             try Task.checkCancellation()
             let (body, response) = try await read(session, request, study: study, deadline: deadline)
             try Task.checkCancellation()
-            let headers = response.allHeaderFields as? [String: String] ?? [:]
             let status = response.statusCode
             if isPortal(url) {
+                let headers = response.value(forHTTPHeaderField: "Set-Cookie").map { ["Set-Cookie": $0] } ?? [:]
                 for cookie in HTTPCookie.cookies(withResponseHeaderFields: headers, for: url) {
                     try Task.checkCancellation()
-                    await store.httpCookieStore.setCookie(cookie)
+                    await store.httpCookieStore.setCookie(PortalSession.persistent(cookie) ?? cookie)
                 }
                 if (300...399).contains(status), let location = response.value(forHTTPHeaderField: "Location") {
                     guard let next = URL(string: location, relativeTo: url)?.absoluteURL, isPortal(next),
