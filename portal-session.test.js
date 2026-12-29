@@ -18,6 +18,39 @@ if (!process.versions.electron) {
     }
   });
 
+  test('an unrelated origin cannot replace the portal cookie', () => {
+    let intercept;
+    installSessionPolicy({
+      cookies: { on() {} },
+      webRequest: { onHeadersReceived(filter, handler) {
+        assert.deepEqual(filter.urls, ['https://portal.ulsu.ru/*']);
+        intercept = handler;
+      } },
+    });
+    const responseHeaders = { 'Set-Cookie': ['MoodleSession=fixture; Path=/; Secure'] };
+    intercept({ url: 'https://portal.ulsu.ru.example.org/', responseHeaders },
+      result => assert.deepEqual(result, {}));
+    assert.equal(responseHeaders['Set-Cookie'][0], 'MoodleSession=fixture; Path=/; Secure');
+  });
+
+  test('repeated quits wait for a single flush', async () => {
+    const app = new (require('node:events').EventEmitter)();
+    let closed = 0, release, flushes = 0;
+    app.quit = () => closed++;
+    flushOnQuit(app, () => new Promise(resolve => { flushes++; release = resolve; }));
+    for (let i = 0; i < 2; i++) {
+      let prevented = false;
+      app.emit('before-quit', { preventDefault() { prevented = true; } });
+      assert.equal(prevented, true);
+    }
+    assert.equal(flushes, 1);
+    assert.equal(closed, 0);
+    release();
+    await Promise.resolve();
+    assert.equal(closed, 1);
+    assert.equal(app.listenerCount('before-quit'), 0);
+  });
+
   test('Electron partition survives immediate quit, rotation and explicit logout', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ulportal-session-'));
     try {

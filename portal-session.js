@@ -12,6 +12,7 @@ function remember(header) {
 
 function installSessionPolicy(ses, origin = PORTAL) {
   const { cookies, webRequest } = ses;
+  const { hostname } = new URL(origin);
   webRequest.onHeadersReceived({ urls: [origin + '/*'] }, ({ url, responseHeaders }, done) => {
     if (!responseHeaders || new URL(url).origin !== origin) return done({});
     const name = Object.keys(responseHeaders).find(key => key.toLowerCase() === 'set-cookie');
@@ -21,7 +22,7 @@ function installSessionPolicy(ses, origin = PORTAL) {
   });
   const flush = () => cookies.flushStore().catch(() => {});
   cookies.on('changed', (_event, cookie) => {
-    if (cookie.name === 'MoodleSession' && cookie.domain === new URL(origin).hostname) void flush();
+    if (cookie.name === 'MoodleSession' && cookie.domain === hostname) void flush();
   });
   return flush;
 }

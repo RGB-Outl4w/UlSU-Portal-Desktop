@@ -23,7 +23,7 @@ Stay signed in, see your day at a glance, and keep courses, deadlines, grades an
 
 ## Why
 
-The portal logs you out every time you close the browser, and signing back in means waiting for a MAX code again. ULSU Portal Desktop keeps your session on your own computer, so you sign in once. It also wraps the portal in a faster, cleaner interface.
+The portal logs you out every time you close the browser, and signing back in means waiting for a MAX code again. ULSU Portal Desktop keeps your session on your own computer, so you can reopen an active session. It also wraps the portal in a faster, cleaner interface.
 
 ## Features
 
@@ -123,7 +123,7 @@ The [local Moodle lab](test-fixtures/moodle-lab/README.md) runs the draggable ov
 ## How it works
 
 - **Sign-in.** The app opens the portal's real login page in its own window. You enter your login, password and MAX code there. The app never reads those fields.
-- **Staying signed in.** The portal's session cookie expires when a browser closes. The app saves it on disk for up to 30 days and touches the session every few minutes while running, including from the tray.
+- **Staying signed in.** The app keeps the portal session cookie locally for up to 30 days. The portal can end the session sooner and require another sign-in. Desktop checks continue from the tray. iOS checks only while the app is active.
 - **Data.** The portal has no public API for this, so the app uses the same requests the website makes, and reads some pages (schedule, academic record, study plan) directly.
 - **Speed and offline.** Each section first shows its saved copy instantly, then refreshes quietly from the network.
 

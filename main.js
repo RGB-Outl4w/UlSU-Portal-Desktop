@@ -763,6 +763,12 @@ app.on('activate', () => mainWin && showMain()); // macOS: Dock icon click bring
 app.whenReady().then(() => {
   ses = session.fromPartition(PARTITION);
   try { lang = JSON.parse(fs.readFileSync(LANG_FILE(), 'utf8')); } catch { lang = app.getLocale().startsWith('ru') ? 'ru' : 'en'; }
+  // Local-only evidence for reopen reports. A present cookie does not prove
+  // that Moodle still accepts it. Never log the cookie, user, URL or error.
+  ses.cookies.get({ url: BASE, name: 'MoodleSession' }).then(
+    items => log('startup: portal cookie ' + (items.length ? 'present' : 'absent')),
+    () => log('startup: portal cookie store unavailable')
+  ).catch(() => {});
   const flushCookies = installSessionPolicy(ses);
   flushOnQuit(app, flushCookies);
   ses.on('will-download', (_e, item, wc) => {
