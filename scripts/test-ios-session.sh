@@ -28,12 +28,14 @@ codesign --force --sign - "$app"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
 data=$(xcrun simctl get_app_container "$device" "$id" data)
-for phase in login rotate logout empty style; do
-  xcrun simctl launch "$device" "$id" "$phase"
+failed=0
+for phase in style login rotate logout empty; do
+  SIMCTL_CHILD_PORTAL_TEST_PHASE="$phase" xcrun simctl launch "$device" "$id"
   file="$data/Documents/$phase"
   for i in {1..45}; do test ! -f "$file" || break; sleep 1; done
   echo "$phase $(cat "$file")"
-  test "$(cat "$file")" = ok
+  if ! test "$(cat "$file")" = ok; then failed=1; fi
   xcrun simctl terminate "$device" "$id"
 done
 cp "$data/Documents/fixture-0.png" "$data/Documents/fixture-1.png" "$RUNNER_TEMP/"
+exit "$failed"

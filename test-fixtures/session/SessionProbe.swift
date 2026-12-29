@@ -13,7 +13,7 @@ import WebKit
         window.makeKeyAndVisible()
         self.window = window
         Task { @MainActor in
-            let phase = ProcessInfo.processInfo.arguments.last!
+            let phase = ProcessInfo.processInfo.environment["PORTAL_TEST_PHASE"]!
             let result = await run(phase)
             try! result.write(to: URL.documentsDirectory.appendingPathComponent(phase), atomically: true, encoding: .utf8)
         }
@@ -37,12 +37,12 @@ import WebKit
             await store.setCookie(sample("first"))
             await PortalSession.persistCurrent(in: store)
         } else {
-            guard prior.count == 1, let cookie = prior.first,
-                  cookie.value == (phase == "rotate" ? "first" : "second"),
-                  cookie.isSecure, cookie.isHTTPOnly, cookie.path == "/", cookie.domain == url.host,
-                  cookie.sameSitePolicy == .lax, !cookie.isSessionOnly,
-                  let expiry = cookie.expiresDate, abs(expiry.timeIntervalSinceNow - 2592000) < 300
-                  else { return "reopened cookie or flags" }
+            guard prior.count == 1, let cookie = prior.first else { return "missing after restart" }
+            guard cookie.value == (phase == "rotate" ? "first" : "second") else { return "stale session" }
+            guard cookie.isSecure, cookie.isHTTPOnly, cookie.path == "/", cookie.domain == url.host,
+                  cookie.sameSitePolicy == sample("reference").sameSitePolicy else { return "cookie flags" }
+            guard !cookie.isSessionOnly, let expiry = cookie.expiresDate,
+                  abs(expiry.timeIntervalSinceNow - 2592000) < 300 else { return "cookie lifetime" }
             if phase == "logout" {
                 await data.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                 return "ok"
