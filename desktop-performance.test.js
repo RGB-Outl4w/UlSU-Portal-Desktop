@@ -441,7 +441,9 @@ test('allowlisted presentations stream to disk, locked names never reopen an old
   assert.notEqual(opened[1], opened[0]);
   assert.equal(path.extname(opened[1]), '.ppt');
   assert.deepEqual([...fs.readFileSync(opened[1])], [1, 2, 3]);
-  for (type of ['application/octet-stream', 'constructor', 'text/html']) await assert.rejects(open());
+  for (type of ['application/octet-stream', 'constructor']) await assert.rejects(open(), /not a presentation/);
+  type = 'text/html';
+  await assert.rejects(open(), /page instead of the file|страницу вместо файла/);
   assert.equal(opened.length, 2);
   assert.equal(fs.readdirSync(path.join(dir, 'opened')).length, 2);
 });

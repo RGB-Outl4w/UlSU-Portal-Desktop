@@ -416,7 +416,9 @@ const Study = (() => {
   // Also redact recognizable credentials accidentally pasted into displayed course text.
   const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
   const protect = (value) => String(value || '')
-    .replace(/(?<![\p{L}\p{N}_])(sesskey|MoodleSession\w*|(?:access|refresh)[_-]?token|wstoken|password|passwd|authorization|max[ _-]?code|код\s*MAX|пароль)\s*["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|(?:Bearer\s+)?[^\s&#;,<]+)/giu, '$1=[…]')
+    // Include keys such as db_password. Keep assignments on one line and
+    // consume the credential after an HTTP auth scheme along with the scheme.
+    .replace(/(?<![\p{L}\p{N}])(sesskey|MoodleSession\w*|(?:access|refresh)[_-]?token|wstoken|password|passwd|authorization|max[ _-]?code|код[\p{Zs}\t]*MAX|пароль)(?:[\p{Zs}\t]*["'])?[\p{Zs}\t]*[:=][\p{Zs}\t]*(?:(?:Basic|Bearer)[\p{Zs}\t]+)?(?:"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:\\[^\r\n]|[^'\\\r\n])*'|[^\s&#;,<]+)/giu, '$1=[…]')
     .replace(/[&<>]/g, (char) => entities[char]);
 
   // Edits to the task rebuild the preview with the same extracted records.
