@@ -7,7 +7,7 @@
 **An unofficial app for [portal.ulsu.ru](https://portal.ulsu.ru), the student portal of Ulyanovsk State University, on Windows, macOS, Android and iOS (experimental).**
 Stay signed in, see your day at a glance, and keep courses, deadlines, grades and messages one click away.
 
-[![Version](https://img.shields.io/badge/version-1.3.5%20Beta%202-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
+[![Version](https://img.shields.io/badge/version-1.3.5-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-12a06a)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-5c677d)](#install)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f)](https://www.electronjs.org)
@@ -16,6 +16,8 @@ Stay signed in, see your day at a glance, and keep courses, deadlines, grades an
 **English** · [Русский](README.ru.md) · [Website](https://rgb-outl4w.github.io/UlSU-Portal-Desktop/)
 
 </div>
+
+**[1.3.5 · New Year’s Eve Update](CHANGELOG.md)** brings winter decorations, faster search, improved session recovery and edge-to-edge mobile layouts.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark-today.webp"><img src="docs/screenshots/light-today.webp" alt="The Today screen: next class, today's classes, deadlines and notifications"></picture></p>
 
@@ -63,8 +65,9 @@ Download from the **[latest stable release](https://github.com/RGB-Outl4w/UlSU-P
 | Mac with Apple silicon, macOS 13+ | `ULSU-Portal-Desktop-<version>-arm64.dmg` |
 | Mac with Intel, macOS 13+ | `ULSU-Portal-Desktop-<version>-x64.dmg` |
 | Android 10+ phone | `ULSU-Portal-Android-<version>.apk` |
+| iPhone running iOS 17+ (experimental) | `ULSU-Portal-iOS-<version>-unsigned.ipa` |
 
-**[Download Beta 2 for all platforms](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.2)** · **iOS 17+ (experimental).** [Sign and sideload the IPA](docs/IOS.md) with your own identity. A tester successfully signed the iOS beta with ESign and installed it on a physical iPhone. Live sign-in and session recovery in Beta 2 still need verification.
+**Experimental iOS 17+ support.** [Sign and sideload the IPA](docs/IOS.md) with your own certificate and matching profile. A tester successfully signed the beta with ESign and installed it on an iPhone. Live login and session recovery in this build still need device testing.
 
 Not sure which Mac you have?  → **About This Mac** → **Chip**.
 
