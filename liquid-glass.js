@@ -40,11 +40,27 @@ const liquidGlass = (() => {
     svg.setAttribute('aria-hidden', 'true');
     document.body.append(svg);
     const panels = document.querySelectorAll('#tabbar, #settings, #profile, #palette');
+    const dimensions = new WeakMap();
+    const pending = new WeakSet();
     const resize = new ResizeObserver(entries => {
       for (const { target, borderBoxSize: [size] } of entries) {
         if (!size.inlineSize || !size.blockSize) continue;
         const id = 'lens-' + target.id;
         let filter = svg.querySelector('#' + id);
+        // The SVG scales its previous lens during a height animation. Measure
+        // once more at rest, including when the last frame rounded to the same size.
+        const animation = target.morphing;
+        if (filter && animation?.playState === 'running') {
+          if (!pending.has(animation)) {
+            pending.add(animation);
+            animation.finished.then(() => {
+              if (!svg.isConnected || animation !== target.morphing) return;
+              resize.unobserve(target);
+              resize.observe(target);
+            }, () => {}); // replaced by the next morph
+          }
+          continue;
+        }
         if (!filter) {
           filter = document.createElementNS(ns, 'filter');
           filter.id = id;
@@ -58,6 +74,9 @@ const liquidGlass = (() => {
         }
         const { inlineSize: w, blockSize: h } = size;
         const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius);
+        const key = [w, h, radius].join('/');
+        if (dimensions.get(target) === key) continue;
+        dimensions.set(target, key);
         filter.firstElementChild.setAttribute('href', lens(w, h, radius));
         target.style.setProperty('--lens', 'url(#' + id + ')');
       }

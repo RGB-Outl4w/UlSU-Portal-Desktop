@@ -9,32 +9,52 @@ const base = 'https://portal.ulsu.ru';
 const signedOut = { data: '<body class="notloggedin">' };
 const dashboard = (id = 41) => ({ data: `<body data-userid="${id}">{"sesskey":"fixture${id}"}` });
 
-function mobile(handlers = {}, prefs = new Map(), cache = new Map()) {
+function mobile(handlers = {}, prefs = new Map(), cache = new Map(), { platform = 'ios', globals, abortClear } = {}) {
   const methods = [];
+  const timers = {};
   const window = { location: { reload() { methods.push('reload'); } } };
   const success = (result) => {
     const request = { result };
     queueMicrotask(() => request.onsuccess());
     return request;
   };
-  const indexedDB = { open: () => success({ transaction: () => ({ objectStore: () => ({
-    get: (key) => success(cache.get(key)),
-    put: (data, key) => success(cache.set(key, data)),
-    clear: () => success(cache.clear()),
-  }) }) }) };
+  const indexedDB = { open: () => success({ transaction() {
+    const tx = { objectStore: () => ({
+      get: (key) => success(cache.get(key)),
+      put: (data, key) => success(cache.set(key, data)),
+      clear() {
+        const request = {};
+        queueMicrotask(() => {
+          request.onsuccess?.();
+          if (abortClear) {
+            tx.error = Error('clear aborted');
+            tx.onabort();
+          } else {
+            cache.clear();
+            tx.oncomplete();
+          }
+        });
+        return request;
+      },
+    }) };
+    return tx;
+  } }) };
   runInNewContext(source, {
-    window, indexedDB, document: { addEventListener() {} }, setInterval() {},
-    setTimeout: (callback, delay) => { if (!delay) queueMicrotask(callback); },
+    window, indexedDB, document: { addEventListener(name, callback) { timers[name] = callback; } },
+    setInterval(callback) { timers.interval = callback; },
+    setTimeout: (callback, delay) => { if (!delay) queueMicrotask(callback); else timers.startup = callback; },
     btoa, atob, TextDecoder, TextEncoder, T: (s) => s,
+    Parse: { fileName: (s) => s },
+    ...globals,
     localStorage: {
       getItem: (key) => prefs.get(key) ?? null,
       setItem: (key, value) => prefs.set(key, value),
       removeItem: (key) => prefs.delete(key),
     },
     Capacitor: {
-      getPlatform: () => 'ios',
+      getPlatform: () => platform,
       async nativePromise(plugin, method, args) {
-        assert.equal(plugin, 'UlPortal');
+        assert.equal(plugin, platform === 'android' && method === 'request' ? 'CapacitorHttp' : 'UlPortal');
         methods.push(method);
         assert.ok(Object.hasOwn(handlers, method), 'Unexpected native method ' + method);
         return handlers[method](args);
@@ -42,8 +62,8 @@ function mobile(handlers = {}, prefs = new Map(), cache = new Map()) {
     },
   });
   assert.deepEqual(methods, []); // no startup requests
-  assert.equal(window.portal.platform, 'ios');
-  return { portal: window.portal, methods };
+  assert.equal(window.portal.platform, platform);
+  return { portal: window.portal, methods, timers };
 }
 
 test('iOS login cancellation suppresses further prompts until explicit retry', async () => {
@@ -158,6 +178,11 @@ test('iOS retries a stale read once but never replays a message write', async ()
   await assert.rejects(portal.ajax(write, {}), /invalidsesskey/);
   assert.equal(posts, 3);
   assert.deepEqual(sessions, ['expired']);
+  const search = 'core_message_message_search_users';
+  posts = 0;
+  assert.equal((await portal.ajax(search, {})).conversations.length, 0);
+  await assert.rejects(portal.ajax(search, {}, 'cache'), /NOCACHE/);
+  assert.equal(posts, 2);
 });
 
 test('iOS portal files, personal uploads and study reads preserve binary data', async () => {
@@ -250,4 +275,303 @@ test('iOS honors explicit study commands and theme changes without fetching port
   assert.deepEqual(methods, ['theme', 'studyRead', 'studyCancel']);
   const reply = await portal.gigaChat('study', { prompt: 'Synthetic paragraph', confirmed: true, action: 'connect' });
   assert.equal(reply.message, 'Synthetic response');
+});
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((ok) => { resolve = ok; });
+  return { promise, resolve };
+}
+
+for (const platform of ['ios', 'android']) {
+  const adapter = (handlers, globals) => mobile(handlers, undefined, undefined, { platform, globals });
+
+  test(`${platform} a stale write rejection never expires a newer session or resends`, async () => {
+    let posts = 0, pages = 0;
+    const sent = deferred(), reply = deferred(), sessions = [];
+    const { portal } = adapter({
+      request({ method }) {
+        if (method === 'GET') return { data: dashboard().data.replace('fixture41', 'fixture' + ++pages) };
+        posts++;
+        sent.resolve();
+        return reply.promise;
+      },
+    });
+    portal.onSession(state => sessions.push(state));
+    const result = portal.ajax('core_message_send_instant_messages', {});
+    await sent.promise;
+    await portal.get('/my/', 'live');
+    reply.resolve({ data: [{ error: true, errorcode: 'invalidsesskey' }] });
+    await assert.rejects(result, /invalidsesskey/);
+    assert.equal(posts, 1);
+    assert.deepEqual(sessions, []);
+  });
+
+  test(`${platform} coalesces cold dashboard reads while keeping live checks and writes independent`, async () => {
+    let dashboards = 0, posts = 0;
+    const { portal } = adapter({
+      request({ url, method, data }) {
+        if (method === 'GET') {
+          assert.equal(url, base + '/my/');
+          dashboards++;
+          return dashboard();
+        }
+        posts++;
+        if (url.includes('/lib/ajax/')) {
+          if (data[0].methodname.includes('_send_')) return { data: [{ error: true, errorcode: 'invalidsesskey' }] };
+          return { data: [{ data: [] }] };
+        }
+        return { data: '{}' };
+      },
+    });
+    await Promise.all([
+      portal.get('/my/'), portal.ajax('core_message_get_conversations', {}),
+      portal.upload({ itemid: 42, filepath: '/', name: 'file.bin', bytes: new Uint8Array(1) }),
+      portal.post('/mod/assign/view.php', {}), portal.post('/mod/assign/view.php', {}),
+      portal.get('/my/', 'live'),
+    ]);
+    assert.equal(dashboards, 2);
+    assert.equal(posts, 4);
+    await portal.get('/my/');
+    assert.equal(dashboards, 3);
+    await assert.rejects(portal.ajax('core_message_send_messages_to_conversation', {}), /invalidsesskey/);
+    assert.equal(posts, 5);
+    assert.equal(dashboards, 3);
+  });
+
+  test(`${platform} automatic checks share one poll and overlapping user actions get one fresh result`, async () => {
+    let checks = 0;
+    const first = deferred(), updates = [];
+    const check = () => ++checks === 1 ? first.promise : 2;
+    const { portal, timers } = adapter({
+      request: async ({ method, data }) => {
+        if (method === 'GET') return dashboard();
+        return { data: [{ data: data[0].methodname.startsWith('core_')
+          ? { conversations: [] } : { unreadcount: await check() } }] };
+      },
+      poll: async () => ({ session: 'ok', notifications: await check(), messages: 0 }),
+      askNotifications() {},
+    });
+    portal.onUnread(({ notifications }) => updates.push(notifications));
+    await portal.get('/my/');
+    timers.startup();
+    timers.visibilitychange();
+    timers.interval();
+    assert.equal(checks, 1);
+    const refresh = Promise.all([portal.poll(), portal.poll()]);
+    first.resolve(1);
+    assert.deepEqual((await refresh).map((r) => r.notifications), [2, 2]);
+    assert.equal(checks, 2);
+    assert.deepEqual(updates, [2]);
+  });
+
+  test(`${platform} logout drops stale polls and dashboard results and blocks writes and cache reads`, async () => {
+    const old = deferred(), clearing = deferred(), states = [];
+    let delayed = false, writes = 0;
+    const { portal, timers } = adapter({
+      request: async ({ url, method }) => {
+        if (url.includes('/login/logout.php')) return { data: '' };
+        if (method === 'GET') return delayed ? old.promise : dashboard();
+        if (url.includes('/lib/ajax/')) return old.promise;
+        writes++;
+      },
+      poll: () => old.promise, clearCookies: () => clearing.promise, clearScheduleWidget() {},
+    });
+    portal.onSession((state) => states.push(state));
+    await portal.get('/my/');
+    await portal.keep('schedule', 'original');
+    delayed = true;
+    const poll = portal.poll();
+    timers.interval();
+    const read = portal.get('/my/');
+    const logout = portal.logout();
+    assert.equal(portal.logout(), logout);
+    await assert.rejects(portal.keep('schedule'), /NOCACHE/);
+    await assert.rejects(portal.post('/mod/assign/view.php', {}), /SESSION_CHANGED/);
+    clearing.resolve();
+    await logout;
+    old.resolve({ ...dashboard(), session: 'expired' });
+    assert.equal(await poll, null);
+    await assert.rejects(read, /SESSION_CHANGED/);
+    await assert.rejects(portal.get('/my/', 'cache'), /NOCACHE/);
+    assert.equal(writes, 0);
+    assert.deepEqual(states, []);
+  });
+
+  test(`${platform} logout cannot revive a pending sign-in or send a queued form as the next user`, async () => {
+    const signingIn = deferred(), release = deferred(), updates = [];
+    let active = false;
+    const { portal, methods } = adapter({
+      request: () => active ? dashboard(42) : signedOut,
+      login() { signingIn.resolve(); return release.promise; },
+      clearCookies() {}, clearScheduleWidget() {},
+    });
+    portal.onSignedIn(() => updates.push('signed-in'));
+    portal.onSession((state) => updates.push(state));
+    const form = portal.post('/mod/assign/view.php', {});
+    await signingIn.promise;
+    await portal.logout();
+    active = true;
+    await portal.get('/my/');
+    release.resolve();
+    await assert.rejects(form, /SESSION_CHANGED/);
+    assert.equal(methods.filter((m) => m === 'request').length, 2);
+    assert.deepEqual(updates, []);
+  });
+
+  test(`${platform} clearing the cache separates old and new dashboard requests`, async () => {
+    const old = deferred();
+    let n = 0;
+    const { portal } = adapter({
+      request: () => ++n === 1 ? old.promise : dashboard(), clearScheduleWidget() {},
+    });
+    const read = portal.get('/my/');
+    await portal.clearCache();
+    await portal.get('/my/');
+    old.resolve({ data: dashboard().data + ' stale' });
+    await read;
+    assert.equal((await portal.get('/my/', 'cache')).data, dashboard().data);
+    assert.equal(n, 2);
+  });
+
+  test(`${platform} a failed cache clear on logout or account change isolates old data across reloads`, async () => {
+    for (const logout of [false, true]) {
+      let owner = 41;
+      const prefs = new Map(), cache = new Map();
+      const handlers = { request: () => dashboard(owner), clearCookies() {}, clearScheduleWidget() {} };
+      const { portal, methods } = mobile(handlers, prefs, cache, { platform, abortClear: true });
+      await portal.get('/my/');
+      await portal.keep('grades', 'old');
+      owner = 42;
+      await assert.rejects(logout ? portal.logout() : portal.get('/my/', 'live'), /clear aborted/);
+      assert.equal(methods.at(-1), 'reload');
+      await assert.rejects(portal.keep('grades'), /NOCACHE/);
+      const next = mobile(handlers, prefs, cache, { platform }).portal;
+      assert.equal(await next.get('/my/'), dashboard(42).data);
+      await assert.rejects(next.keep('grades'), /NOCACHE/);
+      await next.keep('grades', 'new');
+      assert.equal(cache.get('["keep","grades"]').data, 'old');
+      assert.notEqual(prefs.get(platform + 'CacheOwner'), '42');
+      await next.clearCache();
+      assert.equal(cache.size, 0);
+      assert.equal(prefs.get(platform + 'CacheOwner'), '42');
+      await next.keep('grades', 'new');
+      assert.equal((await next.keep('grades')).data, 'new');
+    }
+  });
+
+  test(`${platform} a new owner clears the offline cache and blocks the previous session`, async () => {
+    const previous = deferred(), cache = new Map(), prefs = new Map();
+    const { portal, methods } = mobile({
+      request({ url }) {
+        if (url.endsWith('/other')) return previous.promise;
+        if (url.endsWith('/course/')) return { data: '<body><li data-userid="123">' };
+        return dashboard(url.endsWith('/my/') ? 41 : 42);
+      },
+      clearScheduleWidget() {},
+    }, prefs, cache, { platform });
+    await portal.get('/my/');
+    await portal.get('/course/');
+    await portal.keep('grades', 'synthetic');
+    const read = portal.get('/other');
+    await assert.rejects(portal.get('/new-owner', 'live'), /SESSION_CHANGED/);
+    assert.equal(methods.at(-1), 'reload');
+    previous.resolve(dashboard());
+    await assert.rejects(read, /SESSION_CHANGED/);
+    assert.equal(cache.size, 0);
+    assert.equal(prefs.get(platform + 'CacheOwner'), '42');
+    assert.equal(methods.includes('clearScheduleWidget'), platform === 'android');
+  });
+
+  test(`${platform} saves base64 directly for downloads and folders, still inspecting login and error pages`, async () => {
+    const url = base + '/pluginfile.php/1/document.pdf', saves = [];
+    const data = Buffer.alloc(256 * 1024, 201).toString('base64');
+    let response = { headers: { 'Content-Type': 'Text/HTML; charset=utf-8' }, data: btoa(signedOut.data) };
+    let decodes = 0, encodes = 0;
+    class Bytes extends Uint8Array {
+      static fromBase64(s) { decodes++; return Bytes.from(Buffer.from(s, 'base64')); }
+      toBase64() { encodes++; return Buffer.from(this).toString('base64'); }
+    }
+    const { portal } = adapter({
+      request: ({ url: requestUrl }) => requestUrl === url ? response : dashboard(),
+      login() { response = { headers: { 'Content-Type': 'application/pdf' }, data }; },
+      save(args) { saves.push(args); return { name: args.name }; },
+    }, { Uint8Array: Bytes, atob: assert.fail, btoa: assert.fail });
+    await portal.download(url, 'document.pdf');
+    await portal.saveFolder('folder', [{ url, path: ['sub', 'document.pdf'] }]);
+    assert.equal(saves.length, 2);
+    assert.ok(saves.every((item) => item.data === data && item.type === 'application/pdf'));
+    assert.equal(saves[0].open, true);
+    assert.equal(saves[1].open, false);
+    assert.equal(saves[1].dir, 'folder/sub');
+    assert.deepEqual([decodes, encodes], [1, 0]); // just the login page
+    const file = await portal.file(url);
+    assert.equal(file.bytes.byteLength, 256 * 1024);
+    await portal.saveData('copy.pdf', file.bytes);
+    assert.deepEqual([decodes, encodes], [2, 1]);
+    assert.ok(saves[2].data === data);
+    response = { headers: { 'content-type': 'text/html' }, data: btoa('<body>error</body>') };
+    await assert.rejects(portal.download(url, 'error.pdf'), /страницу/);
+    await assert.rejects(portal.download(base + '.invalid/file', 'foreign.pdf'), /not a portal file/);
+    assert.equal(saves.length, 3);
+  });
+
+  test(`${platform} an expired file retries login once and a failed native save stops the folder`, async () => {
+    const url = base + '/pluginfile.php/3/file.bin';
+    let active = false;
+    const { portal, methods } = adapter({
+      request({ url: target }) {
+        if (target !== url) return dashboard();
+        return active ? { data: 'AQID' } : { headers: { 'content-type': 'text/html' }, data: btoa(signedOut.data) };
+      },
+      login() {}, save() { throw Error('disk full'); },
+    });
+    await assert.rejects(portal.download(url, 'file.bin'), /Вход отменён/);
+    assert.equal(methods.filter((m) => m === 'login').length, 1);
+    assert.equal(methods.includes('save'), false);
+    active = true;
+    const start = methods.length;
+    await assert.rejects(portal.saveFolder('folder', [
+      { url, path: ['first.bin'] }, { url, path: ['second.bin'] },
+    ]), /disk full/);
+    assert.deepEqual(methods.slice(start), ['request', 'save']);
+  });
+}
+
+test('Android recognizes a legacy dashboard owner and retains the same student’s cache and widget on upgrade', async () => {
+  for (const id of [41, 42]) {
+    const cache = new Map([
+      ['["get","/my/"]', dashboard()],
+      ['["keep","schedule"]', { data: 'synthetic' }],
+    ]);
+    const prefs = new Map();
+    const { portal, methods } = mobile({ request: () => dashboard(id), clearScheduleWidget() {} }, prefs, cache, { platform: 'android' });
+    assert.equal((await portal.keep('schedule')).data, 'synthetic');
+    assert.deepEqual(methods, []);
+    if (id === 41) {
+      await portal.get('/my/');
+      assert.equal((await portal.keep('schedule')).data, 'synthetic');
+    } else {
+      await assert.rejects(portal.get('/my/'), /SESSION_CHANGED/);
+      assert.equal(cache.size, 0);
+    }
+    assert.equal(prefs.get('androidCacheOwner'), String(id));
+    assert.equal(methods.filter(m => m === 'clearScheduleWidget').length, id === 41 ? 0 : 1);
+  }
+});
+
+test('Older WebViews preserve byte and JSON responses without typed array base64 methods', async () => {
+  class LegacyBytes extends Uint8Array { static fromBase64 = undefined; }
+  const saves = [], url = base + '/pluginfile.php/2/fixture';
+  let response = { data: 'AAF//w==' };
+  const { portal } = mobile({
+    request: () => response,
+    save({ name, data }) { saves.push(Buffer.from(data, 'base64')); return { name }; },
+  }, undefined, undefined, { platform: 'android', globals: { Uint8Array: LegacyBytes } });
+  const { bytes } = await portal.file(url);
+  assert.deepEqual([...bytes], [0, 1, 127, 255]);
+  await portal.saveData('file.bin', bytes);
+  response = { headers: { 'Content-Type': 'application/json' }, data: { number: 42 } };
+  await portal.download(url, 'fixture.json', false);
+  assert.deepEqual(saves, [Buffer.from(bytes), Buffer.from('{"number":42}')]);
 });

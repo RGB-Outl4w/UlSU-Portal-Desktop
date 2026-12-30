@@ -7,7 +7,7 @@
 **Неофициальное приложение для [portal.ulsu.ru](https://portal.ulsu.ru) — портала студентов Ульяновского государственного университета — для Windows, macOS, Android и iOS (экспериментально).**
 Весь день перед глазами, а курсы, дедлайны, оценки и сообщения — в один клик.
 
-[![Версия](https://img.shields.io/badge/версия-1.3.5%20Beta%202-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
+[![Версия](https://img.shields.io/badge/версия-1.3.5-0d45ca)](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases)
 [![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-12a06a)](LICENSE.ru.md)
 [![Платформа](https://img.shields.io/badge/платформа-Windows%20%7C%20macOS%20%7C%20Android%20%7C%20iOS-5c677d)](#установка)
 [![Electron](https://img.shields.io/badge/Electron-45-47848f)](https://www.electronjs.org)
@@ -16,6 +16,8 @@
 [English](README.md) · **Русский** · [Сайт](https://rgb-outl4w.github.io/UlSU-Portal-Desktop/?lang=ru)
 
 </div>
+
+**[1.3.5 · Новогоднее обновление](CHANGELOG.md)** — зимнее оформление, ускоренный поиск, улучшенное восстановление сессии и интерфейс до краёв экрана на телефонах.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dark-today.webp"><img src="docs/screenshots/light-today.webp" alt="Экран «Сегодня»: следующая пара, пары на день, дедлайны и уведомления"></picture></p>
 
@@ -63,8 +65,9 @@
 | Mac с чипом Apple, macOS 13+ | `ULSU-Portal-Desktop-<версия>-arm64.dmg` |
 | Mac на Intel, macOS 13+ | `ULSU-Portal-Desktop-<версия>-x64.dmg` |
 | Телефон на Android 10+ | `ULSU-Portal-Android-<версия>.apk` |
+| iPhone с iOS 17+ (экспериментально) | `ULSU-Portal-iOS-<версия>-unsigned.ipa` |
 
-**[Скачать Бету 2 для всех платформ](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/releases/tag/v1.3.5-beta.2)** · **iOS 17+ (экспериментально).** [Самостоятельная подпись и установка IPA](docs/IOS.md#установка-на-ios). Для установки нужен свой сертификат. Во время тестирования бета-версию для iOS успешно подписали в ESign и установили на реальный iPhone. Вход на портал и восстановление сессии в Бете 2 ещё нужно проверить с реальной учётной записью.
+**Экспериментальная версия для iOS 17+.** [Подпишите и установите IPA](docs/IOS.md#установка-на-ios) с собственным сертификатом и подходящим профилем. Бета-версию успешно подписали в ESign и установили на iPhone. Вход и восстановление сессии в этой сборке ещё нужно проверить на устройстве.
 
 Не знаете, какой у вас Mac?  → **Об этом Mac** → **Чип**.
 

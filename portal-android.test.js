@@ -3,6 +3,39 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 
+test('Android mirrors changed preferences synchronously and retries a failed commit', () => {
+  class Storage {
+    setItem(key, value) { this[key] = String(value); }
+    removeItem(key) { delete this[key]; }
+    clear() { for (const key of Object.keys(this)) delete this[key]; }
+  }
+  const localStorage = new Storage(), saves = [];
+  const UlPrefs = {
+    load: () => '{"theme":"light"}',
+    save(json) { saves.push(JSON.parse(json)); return saves.length !== 1; },
+  };
+  runInNewContext(readFileSync(require.resolve('./portal-android.js'), 'utf8'), {
+    window: { UlPrefs }, UlPrefs, Storage, localStorage,
+    indexedDB: { open: () => ({}) }, document: { addEventListener() {} }, setInterval() {}, Capacitor: {},
+  });
+  assert.equal(localStorage.theme, 'light');
+  localStorage.setItem('theme', 'light');
+  new Storage().setItem('unrelated', 'session');
+  assert.equal(saves.length, 0);
+  localStorage.setItem('theme', 'dark');
+  assert.equal(saves.length, 1);
+  localStorage.setItem('theme', 'dark');
+  localStorage.setItem('theme', 'dark');
+  assert.deepEqual(saves, [{ theme: 'dark' }, { theme: 'dark' }]);
+  localStorage.setItem('n', 1);
+  localStorage.setItem('n', '1');
+  localStorage.removeItem('n');
+  localStorage.removeItem('n');
+  localStorage.clear();
+  localStorage.clear();
+  assert.deepEqual(saves.slice(2), [{ theme: 'dark', n: '1' }, { theme: 'dark' }, {}]);
+});
+
 test('Android beta finds the release candidate while stable stays on its channel', async () => {
   const window = {};
   const stable = { tag_name: 'v1.2.12' };

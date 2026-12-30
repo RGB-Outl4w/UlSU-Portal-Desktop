@@ -1,5 +1,39 @@
 # Changelog / История изменений
 
+## 1.3.5 — New Year’s Eve Update · Новогоднее обновление — 2026-12-30
+
+### English
+
+Happy New Year! Snow has arrived in UlSU Portal. The New Year’s Eve Update also makes large courses lighter to open and improves session recovery after restarting the app.
+
+- **Winter decorations.** Both snow effects are on by default in Classic and Liquid Glass. Choose Off, Static, Falling or Both in **Settings → Snow**. Reduce Motion pauses snowfall.
+- **Mobile layout.** The app background extends behind the system bars on Android and iOS. The clock, navigation controls and gesture area stay available.
+- **Performance.** Closed course sections load their contents on demand. Search starts indexing after two characters and stops when closed. Chats, images, downloads and study previews use fewer repeated requests and copies.
+- **Sign-in and privacy.** Desktop and iOS restore saved portal sessions after restart. The university can still end a session early. Sign-in and MAX codes stay on the university form. Logout clears saved account data and cancels outstanding reads.
+
+**Installation.** Use the Windows installer, the Mac DMG for your chip or the signed Android APK. Install the APK over 1.3.4 or either public beta to keep your data. Verify downloads against `SHA256SUMS.txt` before installing or signing.
+
+**Experimental iOS 17+ support.** The arm64 IPA is **unsigned**. [Sign it with ESign or a comparable tool](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/blob/v1.3.5/docs/IOS.md) using your own valid certificate and matching provisioning profile. A tester signed an earlier beta with ESign and installed it on a physical iPhone. Installation of this exact build, live portal login and session recovery still need device confirmation. Signing and expiry are separate from UlSU Portal. There is no App Store or TestFlight distribution.
+
+On iOS, message checks run only while the app is active. Scheduled alerts, the Android timetable widget and live quiz assistance are unavailable. Use the university portal for graded quizzes and submissions.
+
+### Русский
+
+С наступающим Новым годом! В УлГУ Портале пошёл снег. В новогоднем обновлении большие курсы открываются быстрее, а приложение лучше сохраняет вход после перезапуска.
+
+- **Зимнее оформление.** В классической теме и Liquid Glass по умолчанию включены оба эффекта. В разделе **Настройки → Снег** можно оставить только статичный снег, только снегопад, оба эффекта или отключить их. Системное уменьшение движения приостанавливает снегопад.
+- **На телефоне.** Фон приложения на Android и iOS продолжается под системными панелями. Часы, кнопки навигации и область жестов остаются доступными.
+- **Производительность.** Содержимое свёрнутых разделов курса отображается по мере раскрытия. Поиск начинает строить индекс после двух символов и останавливается при закрытии. В чатах, загрузках файлов и помощнике по учёбе стало меньше повторных запросов и копирования данных.
+- **Вход и конфиденциальность.** На компьютере и iOS приложение восстанавливает сохранённую сессию после перезапуска. Университет может завершить её раньше. Пароль и код MAX вводятся на странице университета. При выходе приложение очищает данные учётной записи и отменяет незавершённое чтение.
+
+**Установка.** Выберите установщик для Windows, DMG для своего процессора Mac или подписанный APK для Android. Установите APK поверх 1.3.4 или любой из двух публичных бета-версий, чтобы сохранить данные. Перед установкой или подписью сверьте хеш файла с `SHA256SUMS.txt`.
+
+**Экспериментальная версия для iOS 17+.** IPA для arm64 поставляется **без подписи**. [Подпишите его в ESign или аналогичном приложении](https://github.com/RGB-Outl4w/UlSU-Portal-Desktop/blob/v1.3.5/docs/IOS.md#установка-на-ios) своим действующим сертификатом с подходящим профилем. Во время бета-тестирования приложение успешно подписали в ESign и установили на реальный iPhone. Установку именно этой сборки, вход на портал и восстановление сессии ещё нужно проверить на устройстве. Подпись и срок её действия не зависят от УлГУ Портала. Через App Store и TestFlight приложение не распространяется.
+
+На iOS сообщения проверяются только при активном приложении. Фоновые уведомления по расписанию, виджет Android и подсказки во время реального теста недоступны. Проходите тесты на оценку и отправляйте задания на портале университета.
+
+---
+
 ## 1.3.5-beta.2 — 2026-12-29
 
 ## English

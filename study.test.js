@@ -117,6 +117,23 @@ app.whenReady().then(async () => {
         read: async (url) => { requests++; return { url, type: 'text/html', bytes: new TextEncoder().encode(markup) }; },
         signal: new AbortController().signal, budget: 20,
       });
+      let budgetReads = 0;
+      const bounded = await Study.collect([
+        page, resource, { ...page, url: '/mod/page/view.php?id=3' }, restricted, { type: 'url' },
+        { ...page, url: '/mod/page/view.php?id=4' }, page,
+      ], {
+        read: async url => {
+          budgetReads++;
+          return { url, type: 'text/plain', bytes: new TextEncoder().encode(url.includes('resource') ? 'too long' : 'abc') };
+        },
+        budget: 6,
+      });
+      const mutable = { name: 'Source', text: 'first <tag> sesskey=private' };
+      const preview = (instruction) => Study.prompt({ instruction, omitTitles: true }, [mutable], (key) => key);
+      const initial = preview('Initial');
+      const editedTask = preview('Edited');
+      mutable.text = 'revised <tag> &amp; password=private';
+      const editedSource = preview('Edited');
       const book = { type: 'book', name: 'Book', url: '/mod/book/view.php?id=4&chapterid=8' };
       const bookFallback = await Study.collect([book], {
         read: async (url) => {
@@ -188,6 +205,8 @@ app.whenReady().then(async () => {
         book: Study.htmlText('<main><div class="book_chapter"><h2>Глава 1</h2></div><div class="book_chapter"><p>Глава 2</p></div></main>', 'book'),
         duplicates: duplicates.map((x) => x.status),
         requests,
+        bounded: bounded.map((x) => x.status),
+        budgetReads, initial, editedTask, editedSource,
         bookFallback,
         wrapped,
         resourceRequests,
@@ -226,7 +245,14 @@ app.whenReady().then(async () => {
     assert.deepEqual(result.cancelled, ['cancelled', 'cancelled']);
     assert.equal(result.book, 'Глава 1\n\nГлава 2');
     assert.deepEqual(result.duplicates, ['ok', 'budget', 'budget']);
-    assert.equal(result.requests, 2);
+    assert.equal(result.requests, 1, 'a full budget skips all remaining reads');
+    assert.deepEqual(result.bounded, ['ok', 'budget', 'ok', 'restricted', 'link', 'budget', 'budget']);
+    assert.equal(result.budgetReads, 3, 'a smaller item may still fit after an oversized one');
+    assert.match(result.initial, /Initial[\s\S]*first &lt;tag&gt;/);
+    assert.match(result.editedTask, /Edited[\s\S]*first &lt;tag&gt;/);
+    assert.match(result.editedSource, /Edited[\s\S]*revised &lt;tag&gt; &amp;amp;/);
+    assert.doesNotMatch(result.editedSource, /first/);
+    assert.doesNotMatch(result.initial + result.editedTask + result.editedSource, /private|<tag>/);
     assert.deepEqual(result.bookFallback, [{ name: 'Book', status: 'chapter', text: 'Chapter eight' }]);
     assert.equal(result.wrapped[0].status, 'link');
     assert.deepEqual(result.resourceRequests, [
@@ -555,6 +581,117 @@ app.whenReady().then(async () => {
       return opens && dialog.getAnimations().length === 0 && !dialog.childElementCount;
     })()`);
     assert.equal(reduced, true, 'reduced motion should open and close without transitions');
+
+    const verifyReader = async () => {
+      const dialog = document.querySelector('#reader');
+      const body = document.querySelector('#reader-body');
+      const item = { name: 'Same title', url: 'https://portal.ulsu.ru/pluginfile.php/fixture/one' };
+      const replacement = () => showReader({ ...item, url: item.url + '2' }, document.createTextNode('Current'));
+      const data = { type: 'video/mp4', bytes: new Uint8Array(4) };
+      let finish, fail;
+      portal.file = () => new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+      const first = openFile(item, 'video');
+      replacement();
+      finish(data);
+      await first;
+      const staleSuccess = body.textContent;
+      const second = openFile(item, 'video');
+      replacement();
+      fail(new Error('Fixture failure'));
+      await second;
+      const staleFailure = body.textContent;
+      portal.openLocal = portal.file;
+      const slides = openSlides(item);
+      replacement();
+      finish();
+      await slides;
+      const stillOpen = dialog.open;
+      portal.get = portal.doc = portal.download = portal.file;
+      for (const load of [
+        () => openReader(item), () => openFolder(item), () => openDoc('README'), () => openFile(item, 'pdf'),
+      ]) {
+        const request = load();
+        replacement();
+        fail(new Error('Fixture failure'));
+        await request;
+        if (body.textContent !== 'Current') throw new Error('Stale preview error replaced the current reader');
+      }
+      const modes = [];
+      portal.get = (url, mode) => { modes.push(mode); return portal.file(); };
+      const grades = openGrades({ course: item.name, url: item.url });
+      replacement();
+      finish({ data: '<main>Cached</main>', at: 1 });
+      await grades;
+      if (modes.join() !== 'cache' || body.textContent !== 'Current') throw new Error('Stale grades started a live read');
+      const pending = openFile(item, 'video');
+      resetReader();
+      finish(data);
+      await pending;
+      if (dialog.open || body.childElementCount) throw new Error('Reset reader retained a stale preview');
+      const revoked = [];
+      const revoke = URL.revokeObjectURL;
+      URL.revokeObjectURL = (url) => { revoked.push(url); revoke(url); };
+      portal.file = async () => data;
+      await openFile(item, 'video');
+      const firstUrl = body.querySelector('video').src;
+      replacement();
+      const releasedOnSwitch = revoked.length === 1 && revoked[0] === firstUrl;
+      await openFile(item, 'video');
+      const secondUrl = body.querySelector('video').src;
+      const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+      dialog.close();
+      await closed;
+      await new Promise((resolve) => setTimeout(resolve, 330));
+      URL.revokeObjectURL = revoke;
+      const releasedOnClose = revoked.length === 2 && revoked[1] === secondUrl && !body.childElementCount
+        && !document.querySelector('#reader-open').onclick && !document.querySelector('#reader-title').textContent;
+      return { staleSuccess, staleFailure, stillOpen, releasedOnSwitch, releasedOnClose };
+    };
+    assert.deepEqual(await win.webContents.executeJavaScript('(' + verifyReader.toString() + ')()'), {
+      staleSuccess: 'Current', staleFailure: 'Current', stillOpen: true, releasedOnSwitch: true, releasedOnClose: true,
+    });
+
+    const verifyExport = async () => {
+      const item = { name: 'Lecture (1)', url: 'https://portal.ulsu.ru/mod/page/view.php?id=23' };
+      const sources = ['a', 'b', 'a', 'bad', 'c', 'd', 'missing', 'bad', 'e'];
+      portal.get = async () => '<main role="main"><p>Body' + sources.map((src, i) =>
+        '<img src="/pluginfile.php/mock/' + src + '" alt="alt' + i + '">').join('') + '</p></main>';
+      let pending = 0, peak = 0, count = 0;
+      portal.file = async (src) => {
+        count++;
+        peak = Math.max(peak, ++pending);
+        await new Promise((resolve) => setTimeout(resolve, src.endsWith('/a') ? 16 : 1));
+        pending--;
+        if (src.endsWith('/missing')) throw new Error('Fixture missing');
+        return { type: src.endsWith('/bad') ? 'text/html' : 'image/png', bytes: new Uint8Array([0]) };
+      };
+      portal.saveData = portal.savePdf = async (name, text, files = []) => {
+        const saved = { name, text, count, peak, files: files.map((f) => f.name) };
+        count = peak = 0;
+        return saved;
+      };
+      const saved = [];
+      for (const fmt of ['md', 'html', 'pdf', 'txt']) saved.push(await savePage(item, fmt));
+      portal.file = async () => { count++; await Promise.resolve(); accountEpoch++; throw new Error('Switched account'); };
+      const cancelled = await savePage(item, 'md');
+      return { saved, cancelled: !cancelled, count };
+    };
+    const exported = await win.webContents.executeJavaScript('(' + verifyExport.toString() + ')()');
+    const [md, html, pdf, txt] = exported.saved;
+    for (const saved of [md, html, pdf]) {
+      assert.equal(saved.count, 7);
+      assert.equal(saved.peak, 4);
+      assert.match(saved.text, /alt3[\s\S]*alt6[\s\S]*alt7/);
+      assert.doesNotMatch(saved.text, /pluginfile/);
+    }
+    assert.deepEqual(md.files, ['1.png', '2.png', '5.png', '6.png', '9.png']);
+    assert.match(md.text, /!\[alt0\]\(Lecture%20%281%29_files\/1.png\).*?!\[alt2\]\(Lecture%20%281%29_files\/1.png\)/);
+    assert.equal(html.text.match(/data:image\/png;base64,AA==/g)?.length, 6);
+    assert.equal(pdf.text, html.text);
+    assert.equal(txt.count, 0);
+    assert.match(txt.text, /Body/);
+    assert.equal(exported.cancelled, true);
+    assert.equal(exported.count, 4, 'logout stops queued image downloads');
     console.log('Study Assistant tests passed');
     app.exit(0);
   } catch (e) {
