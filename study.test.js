@@ -134,6 +134,12 @@ app.whenReady().then(async () => {
       const editedTask = preview('Edited');
       mutable.text = 'revised <tag> &amp; password=private';
       const editedSource = preview('Edited');
+      mutable.text = [
+        'Authorization: Basic\\u00a0fixtureOne==', 'authorization:\\tBearer fixtureTwo',
+        'db_password="fixtureThree with spaces"', 'x_access_token=fixtureFour',
+        'пароль:\\nExample', 'password\\n= prose', 'notpassword=ordinary',
+      ].join('\\n');
+      const protectedSource = preview('proxy_authorization: basic fixtureFive');
       const book = { type: 'book', name: 'Book', url: '/mod/book/view.php?id=4&chapterid=8' };
       const bookFallback = await Study.collect([book], {
         read: async (url) => {
@@ -206,7 +212,7 @@ app.whenReady().then(async () => {
         duplicates: duplicates.map((x) => x.status),
         requests,
         bounded: bounded.map((x) => x.status),
-        budgetReads, initial, editedTask, editedSource,
+        budgetReads, initial, editedTask, editedSource, protectedSource,
         bookFallback,
         wrapped,
         resourceRequests,
@@ -253,6 +259,9 @@ app.whenReady().then(async () => {
     assert.match(result.editedSource, /Edited[\s\S]*revised &lt;tag&gt; &amp;amp;/);
     assert.doesNotMatch(result.editedSource, /first/);
     assert.doesNotMatch(result.initial + result.editedTask + result.editedSource, /private|<tag>/);
+    assert.doesNotMatch(result.protectedSource, /fixture|with spaces/);
+    assert.equal(result.protectedSource.split('=[…]').length - 1, 5);
+    assert.match(result.protectedSource, /пароль:\nExample\npassword\n= prose\nnotpassword=ordinary/);
     assert.deepEqual(result.bookFallback, [{ name: 'Book', status: 'chapter', text: 'Chapter eight' }]);
     assert.equal(result.wrapped[0].status, 'link');
     assert.deepEqual(result.resourceRequests, [
