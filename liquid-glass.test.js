@@ -49,6 +49,25 @@ app.whenReady().then(async () => {
   assert.equal(await run('document.documentElement.dataset.glass'), 'clear');
   assert.equal(await run('!!document.querySelector("#lens-settings")'), true);
   await shot('settings');
+  const snowState = () => run(`[
+    $('#snow-options :checked').value,
+    getComputedStyle($('.winter-scene')).display !== 'none',
+    $('#snowfall').childElementCount,
+    !$('#snow-paused').hidden
+  ]`);
+  assert.deepEqual(await snowState(), ['both', true, 18, false]);
+  assert.equal(await run("getComputedStyle($('#snowfall')).pointerEvents"), 'none');
+  for (const [mode, decorations, flakes] of [
+    ['off', false, 0], ['falling', false, 18], ['static', true, 0], ['both', true, 18],
+  ]) {
+    await run(`$('#snow-options [value=${mode}]').click()`);
+    assert.deepEqual(await snowState(), [mode, decorations, flakes, false]);
+    assert.equal(await run("$('#snowfall').getAnimations({subtree:true}).length"), flakes);
+  }
+  await run("Object.defineProperty(document, 'hidden', {configurable:true, value:true}); document.dispatchEvent(new Event('visibilitychange'))");
+  assert.deepEqual(await snowState(), ['both', true, 0, false]);
+  await run("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))");
+  assert.deepEqual(await snowState(), ['both', true, 18, false]);
   await run("$('#refresh').dispatchEvent(new PointerEvent('pointermove', {bubbles:true, pointerType:'mouse'}))");
   assert.ok(await run("$('#refresh').style.getPropertyValue('--shine-x')"));
   wc.debugger.attach('1.3');
@@ -58,6 +77,10 @@ app.whenReady().then(async () => {
   await wait(100);
   assert.equal(await run("$('#refresh').style.getPropertyValue('--shine-x')"), '');
   assert.equal(await run("getComputedStyle($('#nav .ind')).transitionDuration"), '0s');
+  assert.deepEqual(await snowState(), ['both', true, 0, true]);
+  await run("$('#snow-options [value=falling]').click()");
+  assert.deepEqual(await snowState(), ['falling', false, 0, true]);
+  await run("$('#snow-options [value=both]').click()");
   wc.debugger.detach();
   for (const mode of ['light', 'dark']) {
     nativeTheme.themeSource = mode;
@@ -149,7 +172,7 @@ app.whenReady().then(async () => {
     }`);
     await wait(350);
     const unsafe = await run(`(() => {
-      const controls = ['header', '#net-banner', '#tabbar button', '#settings', 'dialog[open]', '#ctx', 'body.sheet #side button'];
+      const controls = ['header', '#snowfall', '#net-banner', '#tabbar button', '#settings', 'dialog[open]', '#ctx', 'body.sheet #side button'];
       return [...document.querySelectorAll(controls.join(','))].filter(el => {
         const r = el.getBoundingClientRect();
         return r.height && (r.top < ${top} - 1 || r.bottom > innerHeight - ${bottom} + 1
@@ -169,6 +192,19 @@ app.whenReady().then(async () => {
   };
   await viewport(390, 820, 59, 0, 34, 0);
   await shot('edge-glass');
+  // A long course name gets all the available width, even on a narrow phone.
+  assert.ok(await run(`(() => {
+    const title = $('#title');
+    const old = title.textContent;
+    title.textContent = 'Длинное название курса '.repeat(8);
+    const width = title.offsetWidth;
+    const scene = $('.winter-scene').offsetWidth;
+    $('#snow-options [value=off]').click();
+    const same = width === title.offsetWidth;
+    $('#snow-options [value=both]').click();
+    title.textContent = old;
+    return same && !scene && width > 0;
+  })()`));
   await run("$('#net-text').textContent = 'Нет связи'; $('#net-banner').hidden = false; $('#reader').showModal()");
   await viewport(844, 390, 0, 47, 21, 47);
   await run("$('#reader').close(); ctxMenu({clientX:0,clientY:innerHeight}, [['Test', null, () => {}]])");
@@ -194,18 +230,25 @@ app.whenReady().then(async () => {
   await shot('schedule');
   await run("$('#more').click()");
   await shot('more');
-  await run("pref('lang', 'en')");
+  await run("$('#snow-options [value=static]').click(); pref('lang', 'en')");
   await win.loadFile(path.join(__dirname, 'index.html'));
   await wait(300);
   assert.equal(await run('document.documentElement.dataset.glass'), 'clear');
   assert.equal(await run('$("#styles button").textContent'), 'Classic');
+  assert.deepEqual(await snowState(), ['static', true, 0, false]);
+  assert.deepEqual(await run("[...$('#snow-options').children].map(el => el.textContent)"), ['Off', 'Static', 'Falling', 'Both']);
   await run("$('#settings').showPopover()");
   await shot('phone-settings');
   await run("$('#glass-opacity input').click()");
   assert.equal(await run('getComputedStyle($("#tabbar")).backdropFilter'), 'none');
   await run("document.querySelector('[data-style=classic]').click()");
   assert.equal(await run('!!document.querySelector("[data-glass], #lens-settings")'), false);
+  assert.deepEqual(await snowState(), ['static', true, 0, false]);
+  await run("$('#snow-options [value=off]').click()");
+  await win.loadFile(path.join(__dirname, 'index.html'));
+  await wait(300);
+  assert.deepEqual(await snowState(), ['off', false, 0, false]);
   assert.equal(await run('pref("accent")'), '#7048e8');
-  console.log('Liquid Glass settings, palettes, reload, mobile safe areas, navigation and Classic reset passed');
+  console.log('Liquid Glass, snow modes, motion, reload, mobile safe areas, navigation and Classic reset passed');
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });

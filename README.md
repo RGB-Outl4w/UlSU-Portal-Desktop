@@ -41,6 +41,7 @@ The portal logs you out every time you close the browser, and signing back in me
 | **Offline** | Every section is saved after you open it, so it still works without a connection |
 | **Sign-in** | The real portal page (password, then the MAX code) in the app's look, with an RU / EN switch; the app never sees your password or code |
 | **Comfort** | Profile picture with square crop, light/dark theme, accent colours, Russian and English, search across everything saved on your device (Ctrl+K, or the search button on phones), keyboard shortcuts, reduced-motion support; a layout for tablets held upright |
+| **Winter decorations** | In Settings → Snow, choose Off, Static, Falling or Both (default). The app saves your choice on this device. Reduce Motion pauses snowfall. |
 
 ## Screenshots
 

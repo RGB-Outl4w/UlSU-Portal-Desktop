@@ -1283,6 +1283,59 @@ details[open]::details-content { height: auto; }
 .study-answer[open] .study-reply { animation: study-arrive .26s .07s var(--ease) backwards; }
 .study-answer[open] .study-actions { animation: study-arrive .22s .12s var(--ease) backwards; }
 
+/* Snow decorations occupy only unused heading space. Keep the title and controls first. */
+.page-heading { display: contents; }
+.snowcap, .winter-scene { display: none; }
+[data-winter] .snowcap {
+  display: block; position: absolute; width: 42px; left: 3px; top: calc(50% - 23px); pointer-events: none;
+}
+[data-winter] .page-heading { display: flex; flex: 1; min-width: 0; align-items: center; }
+[data-winter] .page-heading h1 { flex: 0 1 auto; }
+[data-winter] .winter-scene {
+  display: block; position: relative; flex: 1; min-width: 0; height: 0; color: var(--accent); pointer-events: none;
+}
+.winter-scene svg {
+  position: absolute; width: min(100%, 180px); height: 44px; top: -22px; left: 0;
+}
+[data-winter] .hero { isolation: isolate; }
+html[data-winter] .hero::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none; width: 4px; height: 4px;
+  right: 24px; top: 22px; background: white; border: 0; border-radius: 50%; opacity: .7;
+  box-shadow: -32px 18px 0 -1px, -57px -7px 0 -1px, -75px 28px 0 1px, -102px 3px 0 0,
+    -128px 14px 0 -1px, -159px -4px 0 0, -184px 18px 0 -1px, -8px 45px 0 -1px, -54px 58px 0 -1px;
+}
+#snow-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#snow-options label {
+  display: flex; align-items: center; gap: 7px; padding: 8px; min-height: 44px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-sm); overflow-wrap: anywhere;
+}
+#snow-options input { flex: none; margin: 0; width: 16px; height: 16px; accent-color: var(--accent-base); }
+#snow-options label:has(:checked) { background: var(--accent-soft); border-color: var(--accent); }
+#snow-paused { margin: -4px 0 14px; color: var(--muted); font-size: 13px; }
+#snowfall {
+  position: fixed; inset: var(--safe-t, 0px) var(--safe-r, 0px) var(--safe-b, 0px) var(--safe-l, 0px);
+  z-index: 1; pointer-events: none; user-select: none; overflow: hidden; contain: strict;
+  color: color-mix(in oklab, var(--accent) 45%, #a1defc);
+}
+@media (prefers-color-scheme: dark) { #snowfall { color: #e6f7ff; } }
+#snowfall > * { position: absolute; top: -24px; opacity: .42; animation: snowfall linear infinite; }
+#snowfall .i { width: 14px; height: 14px; }
+#snowfall span { width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+#snowfall > :nth-child(even) { opacity: .28; animation-name: snow-drift; }
+@keyframes snowfall {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-18px, 52dvh) rotate(65deg); }
+  100% { transform: translate(6px, calc(100dvh + 28px)) rotate(130deg); }
+}
+@keyframes snow-drift {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(21px, 50dvh); }
+  100% { transform: translate(-9px, calc(100dvh + 28px)); }
+}
+@media (forced-colors: active) {
+  #snowfall, [data-winter] :is(.winter-scene, .snowcap), [data-winter] .hero::after { display: none; }
+}
+
 /* ---------- motion off ---------- */
 @media (prefers-reduced-motion: reduce) {
   dialog::backdrop { transition: none !important; }
